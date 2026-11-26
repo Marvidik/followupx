@@ -134,8 +134,14 @@ def initialize(database, initial_accounts=()):
                        email TEXT NOT NULL,
                        redirect_uri TEXT NOT NULL,
                        code_verifier TEXT NOT NULL,
-                       created_at DOUBLE PRECISION NOT NULL
+                       created_at DOUBLE PRECISION NOT NULL,
+                       client_type TEXT NOT NULL DEFAULT 'desktop'
                    )""",
+            )
+            execute(
+                connection,
+                """ALTER TABLE oauth_flows
+                   ADD COLUMN IF NOT EXISTS client_type TEXT NOT NULL DEFAULT 'desktop'""",
             )
             execute(
                 connection,
@@ -172,9 +178,22 @@ def initialize(database, initial_accounts=()):
                        email TEXT NOT NULL,
                        redirect_uri TEXT NOT NULL,
                        code_verifier TEXT NOT NULL,
-                       created_at REAL NOT NULL
+                       created_at REAL NOT NULL,
+                       client_type TEXT NOT NULL DEFAULT 'desktop'
                    )""",
             )
+            oauth_flow_columns = {
+                row["name"]
+                for row in execute(
+                    connection, "PRAGMA table_info(oauth_flows)"
+                ).fetchall()
+            }
+            if "client_type" not in oauth_flow_columns:
+                execute(
+                    connection,
+                    """ALTER TABLE oauth_flows
+                       ADD COLUMN client_type TEXT NOT NULL DEFAULT 'desktop'""",
+                )
             execute(
                 connection,
                 """CREATE TABLE IF NOT EXISTS google_tokens (

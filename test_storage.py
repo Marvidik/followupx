@@ -112,6 +112,35 @@ class SharedStorageTests(unittest.TestCase):
         )
         self.assertEqual(connection.parameters, ("staff@example.com",))
 
+    def test_initialize_migrates_existing_oauth_flow_schema(self):
+        legacy_database = os.path.join(self.temp_dir.name, "legacy.sqlite3")
+        connection = sqlite3.connect(legacy_database)
+        try:
+            connection.execute(
+                """CREATE TABLE oauth_flows (
+                       state TEXT PRIMARY KEY,
+                       email TEXT NOT NULL,
+                       redirect_uri TEXT NOT NULL,
+                       code_verifier TEXT NOT NULL,
+                       created_at REAL NOT NULL
+                   )"""
+            )
+            connection.commit()
+        finally:
+            connection.close()
+
+        storage.initialize(legacy_database)
+
+        connection = sqlite3.connect(legacy_database)
+        try:
+            columns = {
+                row[1]
+                for row in connection.execute("PRAGMA table_info(oauth_flows)")
+            }
+        finally:
+            connection.close()
+        self.assertIn("client_type", columns)
+
 
 if __name__ == "__main__":
     unittest.main()

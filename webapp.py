@@ -8,6 +8,7 @@ import threading
 import time
 import traceback
 from datetime import timedelta
+from urllib.parse import urlsplit
 
 from flask import (
     Flask,
@@ -24,6 +25,36 @@ import storage
 
 
 OAUTH_FLOW_TTL_SECONDS = 600
+
+
+def _web_oauth_client_config(app_config):
+    client_id = app_config.get("GOOGLE_OAUTH_CLIENT_ID")
+    client_secret = app_config.get("GOOGLE_OAUTH_CLIENT_SECRET")
+    public_base_url = app_config.get("PUBLIC_BASE_URL", "").rstrip("/")
+    if not client_id or not client_secret or not public_base_url:
+        return None
+
+    parsed_base_url = urlsplit(public_base_url)
+    if (
+        parsed_base_url.scheme != "https"
+        or not parsed_base_url.netloc
+        or parsed_base_url.path
+        or parsed_base_url.query
+        or parsed_base_url.fragment
+    ):
+        raise RuntimeError(
+            "PUBLIC_BASE_URL must be an HTTPS origin without a path or query."
+        )
+
+    return {
+        "web": {
+            "client_id": client_id,
+            "client_secret": client_secret,
+            "auth_uri": "https://accounts.google.com/o/oauth2/auth",
+            "token_uri": "https://oauth2.googleapis.com/token",
+            "redirect_uris": [f"{public_base_url}/oauth/callback"],
+        }
+    }
 
 
 LOGIN_PAGE = """<!doctype html>
@@ -619,7 +650,7 @@ def _consume_oauth_flow(database, state):
             connection,
             """DELETE FROM oauth_flows
                WHERE state = ? AND created_at >= ?
-               RETURNING email, redirect_uri, code_verifier, created_at""",
+               RETURNING email, redirect_uri, code_verifier, created_at, client_type""",
             (state, time.time() - OAUTH_FLOW_TTL_SECONDS),
         ).fetchone()
     return dict(flow) if flow else None
@@ -710,6 +741,9 @@ def create_app(config=None):
         CRON_TOKEN=os.environ.get("CRON_TOKEN"),
         DATABASE=os.environ.get("DATABASE_URL")
         or os.environ.get("WEB_DATABASE", "followupx.sqlite3"),
+        GOOGLE_OAUTH_CLIENT_ID=os.environ.get("GOOGLE_OAUTH_CLIENT_ID"),
+        GOOGLE_OAUTH_CLIENT_SECRET=os.environ.get("GOOGLE_OAUTH_CLIENT_SECRET"),
+        PUBLIC_BASE_URL=os.environ.get("PUBLIC_BASE_URL", "").rstrip("/"),
         SESSION_COOKIE_SECURE=_env_bool("SESSION_COOKIE_SECURE", True),
         SESSION_COOKIE_HTTPONLY=True,
         SESSION_COOKIE_SAMESITE="Lax",
@@ -963,31 +997,60 @@ def create_app(config=None):
             abort(400, description="Invalid account.")
         if email not in {account["email"] for account in current_accounts()}:
             abort(404)
-        if not os.path.isfile(followup.CREDENTIALS_FILE):
-            session["oauth_notice"] = "Google OAuth credentials.json was not found."
-            session["oauth_notice_error"] = True
-            return redirect(url_for("dashboard"))
         host = request.host.lower()
-        if host not in ("localhost:8000", "127.0.0.1:8000"):
-            session["oauth_notice"] = (
-                "Google reauthorization must start from localhost:8000 or "
-                "127.0.0.1:8000 so the browser returns to this server."
-            )
-            session["oauth_notice_error"] = True
-            return redirect(url_for("dashboard"))
-
-        from google_auth_oauthlib.flow import InstalledAppFlow
+        is_local = host in ("localhost:8000", "127.0.0.1:8000")
+        client_type = "desktop" if is_local else "web"
 
         use_sheets = uses_sheets()
         scopes = followup.GMAIL_SCOPES + (
             [followup.SHEETS_SCOPE] if use_sheets else []
         )
-        redirect_uri = f"http://{host}/oauth/callback"
-        flow = InstalledAppFlow.from_client_secrets_file(
-            followup.CREDENTIALS_FILE,
-            scopes,
-            autogenerate_code_verifier=True,
-        )
+        if is_local:
+            if not os.path.isfile(followup.CREDENTIALS_FILE):
+                session["oauth_notice"] = (
+                    "Google OAuth credentials.json was not found on this computer."
+                )
+                session["oauth_notice_error"] = True
+                return redirect(url_for("dashboard"))
+            redirect_uri = f"http://{host}/oauth/callback"
+            from google_auth_oauthlib.flow import InstalledAppFlow
+
+            flow = InstalledAppFlow.from_client_secrets_file(
+                followup.CREDENTIALS_FILE,
+                scopes,
+                autogenerate_code_verifier=True,
+            )
+        else:
+            try:
+                client_config = _web_oauth_client_config(app.config)
+            except RuntimeError:
+                app.logger.error("Hosted Google OAuth has an invalid PUBLIC_BASE_URL.")
+                client_config = None
+            if client_config is None:
+                session["oauth_notice"] = (
+                    "Online Google sign-in is not configured. Set the Web OAuth "
+                    "client ID, client secret, and PUBLIC_BASE_URL in the host settings."
+                )
+                session["oauth_notice_error"] = True
+                return redirect(url_for("dashboard"))
+
+            public_base_url = app.config["PUBLIC_BASE_URL"].rstrip("/")
+            public_host = urlsplit(public_base_url).netloc.lower()
+            if host != public_host:
+                session["oauth_notice"] = (
+                    f"Open the dashboard at {public_base_url} before connecting Google."
+                )
+                session["oauth_notice_error"] = True
+                return redirect(url_for("dashboard"))
+
+            redirect_uri = f"{public_base_url}/oauth/callback"
+            from google_auth_oauthlib.flow import Flow
+
+            flow = Flow.from_client_config(
+                client_config,
+                scopes,
+                autogenerate_code_verifier=True,
+            )
         flow.redirect_uri = redirect_uri
         authorization_url, state = flow.authorization_url(
             access_type="offline",
@@ -1004,14 +1067,22 @@ def create_app(config=None):
             storage.execute(
                 connection,
                 """INSERT INTO oauth_flows
-                   (state, email, redirect_uri, code_verifier, created_at)
-                   VALUES (?, ?, ?, ?, ?)""",
-                (state, email, redirect_uri, flow.code_verifier, time.time()),
+                   (state, email, redirect_uri, code_verifier, created_at, client_type)
+                   VALUES (?, ?, ?, ?, ?, ?)""",
+                (
+                    state,
+                    email,
+                    redirect_uri,
+                    flow.code_verifier,
+                    time.time(),
+                    client_type,
+                ),
             )
         session["oauth_pending"] = {
             "email": email,
             "redirect_uri": redirect_uri,
             "state": state,
+            "client_type": client_type,
         }
         session["oauth_url"] = authorization_url
         session["oauth_notice"] = None
@@ -1036,6 +1107,7 @@ def create_app(config=None):
             oauth_flow is None
             or oauth_flow["email"] != email
             or oauth_flow["redirect_uri"] != pending["redirect_uri"]
+            or oauth_flow["client_type"] != pending.get("client_type", "desktop")
         ):
             session["oauth_notice"] = (
                 "Google authorization expired. Start Connect Google again."
@@ -1053,20 +1125,37 @@ def create_app(config=None):
             abort(400, description="Google authorization did not return a code.")
 
         try:
-            from google_auth_oauthlib.flow import InstalledAppFlow
             from googleapiclient.discovery import build
 
             use_sheets = uses_sheets()
             scopes = followup.GMAIL_SCOPES + (
                 [followup.SHEETS_SCOPE] if use_sheets else []
             )
-            flow = InstalledAppFlow.from_client_secrets_file(
-                followup.CREDENTIALS_FILE,
-                scopes,
-                state=pending["state"],
-                code_verifier=oauth_flow["code_verifier"],
-                autogenerate_code_verifier=False,
-            )
+            if oauth_flow["client_type"] == "web":
+                client_config = _web_oauth_client_config(app.config)
+                if client_config is None:
+                    raise RuntimeError(
+                        "Hosted Google OAuth is missing its Web client configuration."
+                    )
+                from google_auth_oauthlib.flow import Flow
+
+                flow = Flow.from_client_config(
+                    client_config,
+                    scopes,
+                    state=pending["state"],
+                    code_verifier=oauth_flow["code_verifier"],
+                    autogenerate_code_verifier=False,
+                )
+            else:
+                from google_auth_oauthlib.flow import InstalledAppFlow
+
+                flow = InstalledAppFlow.from_client_secrets_file(
+                    followup.CREDENTIALS_FILE,
+                    scopes,
+                    state=pending["state"],
+                    code_verifier=oauth_flow["code_verifier"],
+                    autogenerate_code_verifier=False,
+                )
             flow.redirect_uri = pending["redirect_uri"]
             flow.fetch_token(code=authorization_code)
             credentials = flow.credentials
@@ -1094,8 +1183,8 @@ def create_app(config=None):
                 stack,
             )
             session["oauth_notice"] = (
-                "Google authorization failed. Check the existing Desktop OAuth "
-                "setup and try again."
+                "Google authorization failed. Check the configured OAuth client "
+                "and authorized redirect URI, then try again."
             )
             session["oauth_notice_error"] = True
             return redirect(url_for("dashboard"))

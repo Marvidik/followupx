@@ -478,6 +478,110 @@ class SharedDashboardTests(unittest.TestCase):
             if os.path.isdir(token_dir):
                 os.rmdir(token_dir)
 
+    def test_dashboard_uses_web_oauth_client_for_remote_authorization(self):
+        remote_origin = "https://followupx-chi.vercel.app"
+        self._insert_account("staff@example.com")
+        self._sign_in(base_url=remote_origin)
+        self.app.config.update(
+            GOOGLE_OAUTH_CLIENT_ID="web-client-id",
+            GOOGLE_OAUTH_CLIENT_SECRET="web-client-secret",
+            PUBLIC_BASE_URL=remote_origin,
+        )
+
+        class FakeCredentials:
+            def to_json(self):
+                return '{"token": "test-token"}'
+
+        class FakeFlow:
+            def __init__(self):
+                self.credentials = FakeCredentials()
+                self.redirect_uri = None
+                self.code_verifier = "web-pkce-verifier"
+                self.authorization_code = None
+
+            def authorization_url(self, **kwargs):
+                self.authorization_options = kwargs
+                return "https://accounts.google.com/authorize?state=web-state", "web-state"
+
+            def fetch_token(self, **kwargs):
+                self.authorization_code = kwargs["code"]
+
+        authorization_flow = FakeFlow()
+        callback_flow = FakeFlow()
+        flow_options = []
+        flows = iter((authorization_flow, callback_flow))
+
+        def create_flow(client_config, scopes, **kwargs):
+            flow_options.append((client_config, scopes, kwargs))
+            return next(flows)
+
+        token_dir = self.test_prefix + "-web-tokens"
+        token_file = os.path.join(token_dir, "staff@example.com.json")
+        missing_credentials_file = self.test_prefix + "-no-credentials.json"
+        try:
+            with patch.object(
+                followup, "CREDENTIALS_FILE", missing_credentials_file
+            ), patch.object(followup, "TOKEN_DIR", token_dir), patch(
+                "google_auth_oauthlib.flow.Flow.from_client_config",
+                side_effect=create_flow,
+            ), patch(
+                "googleapiclient.discovery.build",
+                return_value=ProfileService("staff@example.com"),
+            ), patch(
+                "followup.get_existing_service",
+                side_effect=followup.AuthorizationRequired("Connect Google."),
+            ):
+                dashboard = self.client.get("/dashboard", base_url=remote_origin)
+                csrf = re.search(
+                    rb'name="csrf_token" value="([^"]+)"', dashboard.data
+                ).group(1).decode()
+                requested = self.client.post(
+                    "/accounts/authorize",
+                    data={"csrf_token": csrf, "email": "staff@example.com"},
+                    base_url=remote_origin,
+                )
+                self.assertEqual(requested.status_code, 302)
+                self.assertEqual(
+                    authorization_flow.redirect_uri,
+                    f"{remote_origin}/oauth/callback",
+                )
+                self.assertEqual(
+                    flow_options[0][0]["web"]["client_id"], "web-client-id"
+                )
+                self.assertTrue(
+                    flow_options[0][2]["autogenerate_code_verifier"]
+                )
+
+                connection = sqlite3.connect(self.database)
+                try:
+                    pending_flow = connection.execute(
+                        "SELECT client_type FROM oauth_flows WHERE state = ?",
+                        ("web-state",),
+                    ).fetchone()
+                finally:
+                    connection.close()
+                self.assertEqual(pending_flow[0], "web")
+
+                callback = self.client.get(
+                    "/oauth/callback?state=web-state&code=test-code",
+                    base_url=remote_origin,
+                )
+                self.assertEqual(callback.status_code, 302)
+                self.assertTrue(os.path.isfile(token_file))
+                self.assertEqual(
+                    flow_options[1][2]["code_verifier"],
+                    authorization_flow.code_verifier,
+                )
+                self.assertFalse(
+                    flow_options[1][2]["autogenerate_code_verifier"]
+                )
+                self.assertEqual(callback_flow.authorization_code, "test-code")
+        finally:
+            if os.path.isfile(token_file):
+                os.remove(token_file)
+            if os.path.isdir(token_dir):
+                os.rmdir(token_dir)
+
     def test_cron_requires_bearer_token_and_uses_existing_shared_accounts(self):
         self._insert_account("first@example.com")
         self._insert_account("second@example.com")
