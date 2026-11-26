@@ -1,0 +1,12 @@
+credentials.json
+tokens/
+followups.csv
+followup.log
+debug.py
+followupx.sqlite3
+followupx.sqlite3-wal
+followupx.sqlite3-shm
+.env
+.venv/
+__pycache__/
+*.py[cod]
