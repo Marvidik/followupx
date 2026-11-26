@@ -20,7 +20,6 @@ from flask import (
     session,
     url_for,
 )
-from werkzeug.exceptions import HTTPException
 
 import followup
 
@@ -122,6 +121,52 @@ DASHBOARD_PAGE = """<!doctype html>
     .metric strong { display: block; font-size: 22px; letter-spacing: -.04em; }
     .metric span { color: #8b919b; font-size: 11px; }
     .card { overflow: hidden; border: 1px solid #e8eaee; border-radius: 15px; background: #fff; box-shadow: 0 8px 24px #232b3810; }
+    .tracker-card { margin-top: 20px; }
+    .tracker-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; padding: 18px 22px; border-bottom: 1px solid #eceef1; }
+    .tracker-metric { padding: 14px 16px; border: 1px solid #eceef1; border-radius: 10px; background: #fcfcfd; }
+    .tracker-metric strong { display: block; font-size: 21px; letter-spacing: -.04em; }
+    .tracker-metric span { color: #858b96; font-size: 11px; }
+    .tracker-filter { display: flex; align-items: center; gap: 12px; padding: 16px 22px 4px; }
+    .tracker-filter label { color: #626875; font-size: 12px; font-weight: 700; white-space: nowrap; }
+    .tracker-filter input { width: min(390px, 100%); height: 39px; padding: 0 12px; border: 1px solid #e1e3e8; border-radius: 8px; outline: 0; font: inherit; font-size: 13px; }
+    .tracker-filter input:focus { border-color: #f1875a; box-shadow: 0 0 0 3px #f1875a1a; }
+    .tracker-filter span { color: #858b96; font-size: 11px; }
+    .tracker-subheading { padding: 17px 20px 10px; color: #626875; font-size: 12px; font-weight: 700; }
+    .tracker-table { margin-bottom: 8px; }
+    .tracker-subject { min-width: 200px; max-width: 360px; }
+    .followup-badges { display: flex; flex-wrap: wrap; gap: 5px; }
+    .followup-badge { display: inline-flex; padding: 5px 8px; border-radius: 99px; font-size: 10px; font-weight: 700; white-space: nowrap; }
+    .followup-badge.first { background: #eaf3ff; color: #3265a4; }
+    .followup-badge.second { background: #e5f8eb; color: #188647; }
+    .followup-badge.pending { background: #f0f1f3; color: #777e89; }
+    .tracker-pagination { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 13px 20px 18px; color: #858b96; font-size: 12px; }
+    .tracker-pagination button { padding: 7px 11px; border: 1px solid #e1e3e8; border-radius: 7px; background: #fff; color: #535965; }
+    .tracker-pagination button:disabled { cursor: default; opacity: .45; }
+    .cron-card { margin-bottom: 20px; padding: 21px; border: 1px solid #e8eaee; border-radius: 15px; background: #fff; box-shadow: 0 8px 24px #232b3810; }
+    .cron-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 18px; margin-bottom: 18px; }
+    .cron-heading h2 { margin: 0; font-size: 16px; }
+    .cron-heading p, .cron-note { margin: 6px 0 0; color: #858b96; font-size: 12px; line-height: 1.55; }
+    .cron-controls { display: flex; gap: 9px; }
+    .cron-url { flex: 1; min-width: 0; height: 40px; padding: 0 12px; border: 1px solid #e1e3e8; border-radius: 8px; background: #fafbfc; color: #555b66; font: 12px ui-monospace, SFMono-Regular, Consolas, monospace; }
+    .cron-copy, .cron-run { min-height: 40px; padding: 0 14px; border-radius: 8px; font-size: 12px; font-weight: 700; }
+    .cron-copy { border: 1px solid #e1e3e8; background: #fff; color: #535965; }
+    .cron-copy:hover { border-color: #f26a32; color: #dc5827; }
+    .cron-run { flex: 0 0 auto; border: 0; background: #f26a32; color: #fff; }
+    .cron-run:hover { background: #df5927; }
+    .cron-run:disabled { cursor: wait; opacity: .65; }
+    .cron-note { margin-top: 11px; }
+    .cron-note strong { color: #a34a28; }
+    .cron-dialog { width: min(720px, calc(100% - 28px)); max-width: none; max-height: min(680px, calc(100% - 28px)); padding: 0; overflow: hidden; border: 1px solid #353a48; border-radius: 14px; background: #171a22; color: #e8eaf0; box-shadow: 0 24px 80px #11182766; }
+    .cron-dialog::backdrop { background: #171a22a8; backdrop-filter: blur(3px); }
+    .terminal-heading { display: flex; align-items: center; justify-content: space-between; padding: 15px 18px; border-bottom: 1px solid #303541; background: #20232d; }
+    .terminal-title { display: flex; align-items: center; gap: 10px; font-size: 13px; font-weight: 700; }
+    .terminal-lights { display: flex; gap: 5px; }
+    .terminal-lights i { width: 8px; height: 8px; border-radius: 50%; background: #f26a32; }
+    .terminal-lights i:nth-child(2) { background: #e6b84a; }
+    .terminal-lights i:nth-child(3) { background: #55b87a; }
+    .terminal-close { width: 30px; height: 30px; border: 1px solid #414653; border-radius: 7px; background: transparent; color: #d7d9e0; font-size: 17px; }
+    .terminal-output { min-height: 240px; max-height: 54vh; margin: 0; padding: 20px; overflow: auto; color: #d9e2d4; font: 12px/1.8 ui-monospace, SFMono-Regular, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .terminal-status { padding: 10px 20px; border-top: 1px solid #303541; color: #9197a5; font-size: 11px; }
     .card-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 20px 22px; border-bottom: 1px solid #eceef1; }
     .card-heading h2 { margin: 0; font-size: 16px; letter-spacing: -.02em; }
     .card-heading p { margin: 5px 0 0; color: #8a909a; font-size: 12px; }
@@ -167,6 +212,13 @@ DASHBOARD_PAGE = """<!doctype html>
       .add-form input { width: 100%; min-width: 0; }
       th, td { padding-right: 14px; padding-left: 14px; }
       .oauth-banner { align-items: flex-start; flex-direction: column; }
+      .cron-heading { align-items: stretch; flex-direction: column; }
+      .cron-controls { align-items: stretch; flex-wrap: wrap; }
+      .cron-url { flex-basis: 100%; }
+      .tracker-metrics { grid-template-columns: 1fr; padding: 14px; }
+      .tracker-filter { align-items: stretch; flex-direction: column; padding: 14px; }
+      .tracker-filter input { width: 100%; }
+      .tracker-pagination { align-items: flex-start; flex-direction: column; padding: 13px 14px; }
     }
   </style>
 </head>
@@ -193,6 +245,26 @@ DASHBOARD_PAGE = """<!doctype html>
       <a class="oauth-link" href="{{ oauth_url }}" target="_blank" rel="noopener noreferrer">Open Google sign-in</a>
     </section>
     {% endif %}
+    <section class="cron-card">
+      <div class="cron-heading">
+        <div><h2>Run scheduled follow-ups</h2><p>Checks each connected account and sends follow-ups that are due.</p></div>
+        <button class="cron-run" id="run-cron" type="button" data-csrf-token="{{ csrf_token }}">Run now</button>
+      </div>
+      <label for="cron-url">Cron-job.org URL (GET)</label>
+      <div class="cron-controls">
+        <input class="cron-url" id="cron-url" type="url" readonly value="{{ cron_url }}">
+        <button class="cron-copy" id="copy-cron-url" type="button">Copy URL</button>
+      </div>
+      <p class="cron-note"><strong>Anyone with this URL can trigger a run.</strong> Keep it private. Rotate <code>CRON_TOKEN</code> to revoke the link. Accounts are processed one at a time.</p>
+    </section>
+    <dialog class="cron-dialog" id="cron-dialog" aria-labelledby="terminal-title">
+      <div class="terminal-heading">
+        <div class="terminal-title" id="terminal-title"><span class="terminal-lights" aria-hidden="true"><i></i><i></i><i></i></span> Followupx run output</div>
+        <button class="terminal-close" id="close-cron-dialog" type="button" aria-label="Close output">×</button>
+      </div>
+      <pre class="terminal-output" id="cron-output" aria-live="polite">Ready to run.</pre>
+      <div class="terminal-status" id="cron-status">Waiting for a run.</div>
+    </dialog>
     <section class="card">
       <div class="card-heading">
         <div><h2>Connected accounts</h2><p>Add an email, then connect it with Google.</p></div>
@@ -235,8 +307,290 @@ DASHBOARD_PAGE = """<!doctype html>
       <div class="empty">No Gmail accounts yet. Add an email above to get started.</div>
       {% endif %}
     </section>
-    <p class="footnote">Google authorization opens in your browser and returns to this local server. Keep this app running until the connection finishes.</p>
+    <section class="card tracker-card">
+      <div class="card-heading">
+        <div>
+          <h2>Tracked email activity</h2>
+          <p>Threads followed up by account, including whether the first or second follow-up was sent.</p>
+        </div>
+        <div class="row-actions">
+          <a class="oauth-link" href="{{ url_for('tracked_emails_api', per_page=50) }}" target="_blank" rel="noopener noreferrer">Open API JSON</a>
+          <button class="cron-copy" id="refresh-tracker" type="button">Refresh</button>
+        </div>
+      </div>
+      <div class="tracker-metrics">
+        <div class="tracker-metric"><strong id="total-tracked">—</strong><span>Tracked emails</span></div>
+        <div class="tracker-metric"><strong id="total-first-followups">—</strong><span>First follow-ups sent</span></div>
+        <div class="tracker-metric"><strong id="total-second-followups">—</strong><span>Second follow-ups sent</span></div>
+      </div>
+      <div class="tracker-filter">
+        <label for="tracker-email-filter">Filter by email</label>
+        <input id="tracker-email-filter" type="search" maxlength="254" placeholder="Search sender or recipient email">
+        <span>Matches the Gmail account or recipient.</span>
+      </div>
+      <div class="tracker-subheading">Tracked email counts by Gmail account</div>
+      <div class="table-wrap">
+        <table class="tracker-table">
+          <thead><tr><th>Gmail account</th><th>Emails tracked</th><th>First sent</th><th>Second sent</th><th>Active</th></tr></thead>
+          <tbody id="tracker-account-rows"><tr><td colspan="5" class="empty">Loading account totals...</td></tr></tbody>
+        </table>
+      </div>
+      <div class="tracker-subheading">Tracked threads</div>
+      <div class="table-wrap">
+        <table class="tracker-table">
+          <thead><tr><th>Gmail account</th><th>Recipient</th><th>Subject</th><th>Follow-ups sent</th><th>First sent</th><th>Second sent</th><th>Status</th></tr></thead>
+          <tbody id="tracker-email-rows"><tr><td colspan="7" class="empty">Loading tracked emails...</td></tr></tbody>
+        </table>
+      </div>
+      <div class="tracker-pagination">
+        <span id="tracker-page-label">Loading tracker...</span>
+        <div class="row-actions">
+          <button id="tracker-previous" type="button" disabled>Previous</button>
+          <button id="tracker-next" type="button" disabled>Next</button>
+        </div>
+      </div>
+    </section>
+    <p class="footnote">Google authorization opens in your browser and returns you to this local server. Keep this app running until the connection finishes.</p>
   </main>
+  <script>
+    const runCronButton = document.getElementById("run-cron");
+    const cronDialog = document.getElementById("cron-dialog");
+    const cronOutput = document.getElementById("cron-output");
+    const cronStatus = document.getElementById("cron-status");
+    const cronUrl = document.getElementById("cron-url");
+
+    document.getElementById("close-cron-dialog").addEventListener("click", () => {
+      cronDialog.close();
+    });
+
+    document.getElementById("copy-cron-url").addEventListener("click", async () => {
+      try {
+        if (navigator.clipboard) {
+          await navigator.clipboard.writeText(cronUrl.value);
+        } else {
+          cronUrl.select();
+          document.execCommand("copy");
+        }
+        document.getElementById("copy-cron-url").textContent = "Copied";
+      } catch (error) {
+        cronUrl.select();
+        document.getElementById("copy-cron-url").textContent = "Select and copy";
+      }
+    });
+
+    runCronButton.addEventListener("click", async () => {
+      cronDialog.showModal();
+      cronOutput.textContent = "$ followupx scheduled run\\nStarting account checks...";
+      cronStatus.textContent = "Run in progress";
+      runCronButton.disabled = true;
+      runCronButton.textContent = "Running...";
+      try {
+        const response = await fetch("{{ url_for('run_cron_now') }}", {
+          method: "POST",
+          headers: { "Content-Type": "application/x-www-form-urlencoded" },
+          body: new URLSearchParams({ csrf_token: runCronButton.dataset.csrfToken })
+        });
+        let result;
+        try {
+          result = await response.json();
+        } catch (error) {
+          cronOutput.textContent = `$ completed with HTTP ${response.status}\nERROR: Server returned an invalid response.`;
+          cronStatus.textContent = "Run failed";
+          return;
+        }
+        const lines = [
+          `$ completed with HTTP ${response.status}`,
+          `Accounts checked: ${result.processed_accounts ?? 0}`,
+          `Follow-ups sent: ${result.sent ?? 0}`,
+          `Accounts with errors: ${result.failed_accounts ?? 0}`,
+          ""
+        ];
+        for (const account of result.accounts ?? []) {
+          if (account.status === "completed") {
+            lines.push(`[OK]   ${account.email} — ${account.sent} sent`);
+          } else {
+            lines.push(`[FAIL] ${account.email} — ${account.error}`);
+          }
+        }
+        if (result.error) {
+          lines.push("", `ERROR: ${result.error}`);
+        }
+        cronOutput.textContent = lines.join("\\n");
+        cronStatus.textContent = response.ok && !result.failed_accounts
+          ? "Run finished"
+          : "Run finished with errors";
+      } catch (error) {
+        cronOutput.textContent = `$ request failed\n${error.name}: Could not complete the run.`;
+        cronStatus.textContent = "Run failed";
+      } finally {
+        runCronButton.disabled = false;
+        runCronButton.textContent = "Run now";
+      }
+    });
+
+    const trackerPageSize = 50;
+    let trackerPage = 1;
+    const trackerPageLabel = document.getElementById("tracker-page-label");
+    const trackerPrevious = document.getElementById("tracker-previous");
+    const trackerNext = document.getElementById("tracker-next");
+    const trackerAccountRows = document.getElementById("tracker-account-rows");
+    const trackerEmailRows = document.getElementById("tracker-email-rows");
+    const trackerEmailFilter = document.getElementById("tracker-email-filter");
+    let trackerRequestId = 0;
+    let trackerFilterTimeout;
+
+    function trackerCell(row, value, className) {
+      const cell = document.createElement("td");
+      cell.textContent = value || "—";
+      if (className) {
+        cell.className = className;
+      }
+      row.appendChild(cell);
+      return cell;
+    }
+
+    function trackerEmptyRow(body, columns, message) {
+      const row = document.createElement("tr");
+      const cell = trackerCell(row, message, "empty");
+      cell.colSpan = columns;
+      body.replaceChildren(row);
+    }
+
+    async function loadTrackerPage(page) {
+      const requestId = ++trackerRequestId;
+      const params = new URLSearchParams({
+        page: String(page),
+        per_page: String(trackerPageSize)
+      });
+      const emailFilter = trackerEmailFilter.value.trim();
+      if (emailFilter) {
+        params.set("email", emailFilter);
+      }
+      trackerPageLabel.textContent = "Loading tracker...";
+      document.getElementById("refresh-tracker").disabled = true;
+      try {
+        const response = await fetch(
+          `{{ url_for('tracked_emails_api') }}?${params}`
+        );
+        const report = await response.json();
+        if (!response.ok) {
+          throw new Error(report.error || `Request failed (${response.status}).`);
+        }
+        if (requestId !== trackerRequestId) {
+          return;
+        }
+
+        trackerPage = report.page;
+        document.getElementById("total-tracked").textContent =
+          report.total_tracked;
+        document.getElementById("total-first-followups").textContent =
+          report.totals.first_followups_sent;
+        document.getElementById("total-second-followups").textContent =
+          report.totals.second_followups_sent;
+
+        trackerAccountRows.replaceChildren();
+        if (!report.accounts.length) {
+          trackerEmptyRow(trackerAccountRows, 5, "No Gmail accounts are configured.");
+        } else {
+          for (const account of report.accounts) {
+            const row = document.createElement("tr");
+            trackerCell(row, account.account, "email");
+            trackerCell(row, account.tracked_emails);
+            trackerCell(row, account.first_followups_sent);
+            trackerCell(row, account.second_followups_sent);
+            trackerCell(row, account.active);
+            trackerAccountRows.appendChild(row);
+          }
+        }
+
+        trackerEmailRows.replaceChildren();
+        if (!report.emails.length) {
+          trackerEmptyRow(trackerEmailRows, 7, "No tracked emails found.");
+        } else {
+          for (const email of report.emails) {
+            const row = document.createElement("tr");
+            trackerCell(row, email.account, "email");
+            trackerCell(row, email.recipient);
+            trackerCell(row, email.subject, "tracker-subject");
+            const followupsCell = document.createElement("td");
+            const badges = document.createElement("div");
+            badges.className = "followup-badges";
+            if (email.first_followup_sent) {
+              const badge = document.createElement("span");
+              badge.className = "followup-badge first";
+              badge.textContent = "First sent";
+              badges.appendChild(badge);
+            }
+            if (email.second_followup_sent) {
+              const badge = document.createElement("span");
+              badge.className = "followup-badge second";
+              badge.textContent = "Second sent";
+              badges.appendChild(badge);
+            }
+            if (!email.first_followup_sent && !email.second_followup_sent) {
+              const badge = document.createElement("span");
+              badge.className = "followup-badge pending";
+              badge.textContent = "Not sent";
+              badges.appendChild(badge);
+            }
+            followupsCell.appendChild(badges);
+            row.appendChild(followupsCell);
+            trackerCell(row, email.first_followup_sent_at);
+            trackerCell(row, email.second_followup_sent_at);
+            trackerCell(row, email.status);
+            trackerEmailRows.appendChild(row);
+          }
+        }
+
+        const firstItem = report.total_tracked
+          ? (report.page - 1) * report.per_page + 1
+          : 0;
+        const lastItem = Math.min(
+          report.page * report.per_page,
+          report.total_tracked
+        );
+        trackerPageLabel.textContent =
+          `Showing ${firstItem}–${lastItem} of ${report.total_tracked} tracked emails · Page ${report.page} of ${report.total_pages}` +
+          (report.email_filter ? ` · Filter: ${report.email_filter}` : "");
+        trackerPrevious.disabled = report.page <= 1;
+        trackerNext.disabled = report.page >= report.total_pages;
+      } catch (error) {
+        if (requestId !== trackerRequestId) {
+          return;
+        }
+        trackerPageLabel.textContent = error.message;
+        trackerEmptyRow(
+          trackerAccountRows,
+          5,
+          "Unable to load Gmail account totals."
+        );
+        trackerEmptyRow(
+          trackerEmailRows,
+          7,
+          "Unable to load tracked emails."
+        );
+      } finally {
+        if (requestId === trackerRequestId) {
+          document.getElementById("refresh-tracker").disabled = false;
+        }
+      }
+    }
+
+    document.getElementById("refresh-tracker").addEventListener("click", () => {
+      loadTrackerPage(trackerPage);
+    });
+    trackerPrevious.addEventListener("click", () => {
+      loadTrackerPage(trackerPage - 1);
+    });
+    trackerNext.addEventListener("click", () => {
+      loadTrackerPage(trackerPage + 1);
+    });
+    trackerEmailFilter.addEventListener("input", () => {
+      clearTimeout(trackerFilterTimeout);
+      trackerFilterTimeout = setTimeout(() => loadTrackerPage(1), 250);
+    });
+    loadTrackerPage(1);
+  </script>
 </body>
 </html>
 """
@@ -345,6 +699,74 @@ def _is_valid_account_email(email):
     return bool(re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email or ""))
 
 
+def _build_tracking_report(rows, configured_accounts):
+    summaries = {
+        account["email"].strip().lower(): {
+            "account": account["email"].strip().lower(),
+            "tracked_emails": 0,
+            "first_followups_sent": 0,
+            "second_followups_sent": 0,
+            "active": 0,
+        }
+        for account in configured_accounts
+    }
+    emails = []
+    for row in rows:
+        account = row.get("account", "").strip().lower() or "unassigned"
+        summary = summaries.setdefault(
+            account,
+            {
+                "account": account,
+                "tracked_emails": 0,
+                "first_followups_sent": 0,
+                "second_followups_sent": 0,
+                "active": 0,
+            },
+        )
+        stage = int(row.get("stage") or "0")
+        first_sent_at = row.get("followup_1_sent_at", "")
+        second_sent_at = row.get("followup_2_sent_at", "")
+        first_sent = stage >= 1 or bool(first_sent_at)
+        second_sent = stage >= 2 or bool(second_sent_at)
+        status = row.get("status", "")
+
+        summary["tracked_emails"] += 1
+        summary["first_followups_sent"] += int(first_sent)
+        summary["second_followups_sent"] += int(second_sent)
+        summary["active"] += int(status == "active")
+        emails.append(
+            {
+                "account": account,
+                "recipient": row.get("recipient", ""),
+                "subject": row.get("subject", ""),
+                "lead_type": row.get("lead_type", ""),
+                "status": status,
+                "stage": stage,
+                "first_followup_sent": first_sent,
+                "second_followup_sent": second_sent,
+                "first_followup_sent_at": first_sent_at,
+                "second_followup_sent_at": second_sent_at,
+                "first_sent_at": row.get("first_sent_at", ""),
+            }
+        )
+
+    emails.sort(key=lambda email: email["first_sent_at"], reverse=True)
+    accounts = sorted(summaries.values(), key=lambda account: account["account"])
+    return {
+        "total_tracked": len(emails),
+        "totals": {
+            "first_followups_sent": sum(
+                account["first_followups_sent"] for account in accounts
+            ),
+            "second_followups_sent": sum(
+                account["second_followups_sent"] for account in accounts
+            ),
+        },
+        "accounts": accounts,
+        "emails": emails,
+    }
+
+
 def create_app(config=None):
     """Create the shared dashboard; secrets must be supplied by the environment."""
     app = Flask(__name__)
@@ -409,6 +831,29 @@ def create_app(config=None):
                     "SELECT email, added_at FROM accounts ORDER BY email"
                 ).fetchall()
             ]
+
+    def load_tracker_rows():
+        if not os.path.exists(followup.SHEET_CONFIG_FILE):
+            return followup.load_csv_rows()
+
+        accounts = current_accounts()
+        for account in accounts:
+            try:
+                _, sheets_service, _ = followup.get_existing_service(
+                    account["email"], use_sheets=True
+                )
+            except followup.AuthorizationRequired:
+                continue
+            spreadsheet_id, _ = followup.get_spreadsheet(
+                sheets_service, create=False
+            )
+            return followup.load_rows(sheets_service, spreadsheet_id)
+
+        if not accounts:
+            return []
+        raise followup.AuthorizationRequired(
+            "A connected account with Sheets access is required to read the tracker."
+        )
 
     def account_status(email, added_at, use_sheets):
         try:
@@ -476,9 +921,72 @@ def create_app(config=None):
             accounts=accounts,
             csrf_token=token,
             oauth_url=session.get("oauth_url"),
+            cron_url=url_for(
+                "cron_link", token=app.config["CRON_TOKEN"], _external=True
+            ),
             notice=notice,
             notice_error=notice_error,
         )
+
+    @app.get("/api/tracked-emails")
+    def tracked_emails_api():
+        if not authenticated():
+            abort(401, description="Sign in to view tracked email data.")
+        try:
+            page = int(request.args.get("page", "1"))
+            per_page = int(request.args.get("per_page", "50"))
+        except ValueError:
+            abort(400, description="Page and per_page must be integers.")
+        if page < 1 or per_page < 1 or per_page > 100:
+            abort(400, description="Page must be positive and per_page must be 1-100.")
+        email_filter = request.args.get("email", "").strip()
+        if len(email_filter) > 254:
+            abort(400, description="Email filter must be 254 characters or fewer.")
+
+        try:
+            tracker_rows = load_tracker_rows()
+            configured_accounts = current_accounts()
+            if email_filter:
+                search = email_filter.casefold()
+                tracker_rows = [
+                    row
+                    for row in tracker_rows
+                    if (
+                        search in str(row.get("account", "") or "").casefold()
+                        or search
+                        in str(row.get("recipient", "") or "").casefold()
+                    )
+                ]
+                configured_accounts = [
+                    account
+                    for account in configured_accounts
+                    if search in account["email"].casefold()
+                ]
+            report = _build_tracking_report(tracker_rows, configured_accounts)
+        except followup.AuthorizationRequired:
+            return {
+                "error": (
+                    "Connect an account with Google Sheets access to load tracker data."
+                )
+            }, 503
+        except Exception as error:
+            app.logger.error(
+                "Could not load tracked email data (%s).", type(error).__name__
+            )
+            return {"error": "Tracked email data is currently unavailable."}, 503
+
+        total_pages = max(
+            1, (report["total_tracked"] + per_page - 1) // per_page
+        )
+        if page > total_pages:
+            abort(400, description="Page is beyond the available tracker results.")
+        start = (page - 1) * per_page
+        report["emails"] = report["emails"][start : start + per_page]
+        report["page"] = page
+        report["per_page"] = per_page
+        report["total_pages"] = total_pages
+        report["email_filter"] = email_filter
+        return report
 
     @app.post("/accounts")
     def add_account():
@@ -672,14 +1180,9 @@ def create_app(config=None):
         session.clear()
         return redirect(url_for("login"))
 
-    @app.post("/cron")
-    def cron():
-        authorization = request.headers.get("Authorization", "")
-        supplied = authorization[7:] if authorization.startswith("Bearer ") else ""
-        if not _constant_time_equal(app.config["CRON_TOKEN"], supplied):
-            abort(401, description="Unauthorized.")
+    def run_scheduled_processing(include_account_details=True):
         if not cron_lock.acquire(blocking=False):
-            abort(409, description="A scheduled run is already in progress.")
+            return {"error": "A scheduled run is already in progress."}, 409
 
         lock_owner = secrets.token_urlsafe(24)
         try:
@@ -690,20 +1193,25 @@ def create_app(config=None):
                 ).fetchone()
                 if lock and time.time() - lock["started_at"] < 6 * 60 * 60:
                     cron_lock.release()
-                    abort(409, description="A scheduled run is already in progress.")
+                    return {
+                        "error": "A scheduled run is already in progress."
+                    }, 409
                 connection.execute("DELETE FROM cron_runs WHERE id = 1")
                 connection.execute(
                     "INSERT INTO cron_runs (id, owner, started_at) VALUES (1, ?, ?)",
                     (lock_owner, time.time()),
                 )
-        except HTTPException:
-            raise
-        except Exception:
+        except Exception as error:
             cron_lock.release()
-            abort(503, description="Could not start the scheduled run.")
+            app.logger.error(
+                "Could not start scheduled processing (%s).",
+                type(error).__name__,
+            )
+            return {"error": "Could not start the scheduled run."}, 503
 
         sent = 0
         failed = 0
+        account_results = []
         try:
             accounts = current_accounts()
             use_sheets = os.path.exists(followup.SHEET_CONFIG_FILE)
@@ -723,16 +1231,34 @@ def create_app(config=None):
                             rows = followup.load_rows(sheets_service, spreadsheet_id)
                         else:
                             rows = followup.load_csv_rows()
-                    sent += followup.process_account(
+                    account_sent = followup.process_account(
                         email, rows, False, service, me, quiet=True
                     )
+                    sent += account_sent
                     if use_sheets:
                         followup.save_rows(sheets_service, spreadsheet_id, rows)
                     else:
                         followup.save_csv_rows(rows)
-                except Exception:
+                    account_results.append(
+                        {"email": email, "status": "completed", "sent": account_sent}
+                    )
+                except Exception as error:
                     failed += 1
-        except Exception:
+                    account_results.append(
+                        {
+                            "email": email,
+                            "status": "failed",
+                            "error": type(error).__name__,
+                        }
+                    )
+                    app.logger.error(
+                        "Scheduled processing failed for an account (%s).",
+                        type(error).__name__,
+                    )
+        except Exception as error:
+            app.logger.error(
+                "Scheduled processing stopped (%s).", type(error).__name__
+            )
             return {"error": "Scheduled processing failed."}, 503
         finally:
             try:
@@ -741,11 +1267,43 @@ def create_app(config=None):
                         "DELETE FROM cron_runs WHERE id = 1 AND owner = ?",
                         (lock_owner,),
                     )
-            except Exception:
-                pass
+            except Exception as error:
+                app.logger.error(
+                    "Could not clear the scheduled-run lock (%s).",
+                    type(error).__name__,
+                )
             finally:
                 cron_lock.release()
-        return {"sent": sent, "failed_accounts": failed}, (207 if failed else 200)
+        result = {
+            "sent": sent,
+            "failed_accounts": failed,
+            "processed_accounts": len(account_results),
+        }
+        if include_account_details:
+            result["accounts"] = account_results
+        return result, (207 if failed else 200)
+
+    @app.post("/cron")
+    def cron():
+        authorization = request.headers.get("Authorization", "")
+        supplied = authorization[7:] if authorization.startswith("Bearer ") else ""
+        if not _constant_time_equal(app.config["CRON_TOKEN"], supplied):
+            abort(401, description="Unauthorized.")
+        return run_scheduled_processing()
+
+    @app.get("/cron")
+    def cron_link():
+        supplied = request.args.get("token", "")
+        if not _constant_time_equal(app.config["CRON_TOKEN"], supplied):
+            abort(401, description="Unauthorized.")
+        return run_scheduled_processing(include_account_details=False)
+
+    @app.post("/cron/run-now")
+    def run_cron_now():
+        if not authenticated():
+            abort(401, description="Sign in to run scheduled processing.")
+        check_csrf()
+        return run_scheduled_processing()
 
     @app.errorhandler(400)
     @app.errorhandler(401)

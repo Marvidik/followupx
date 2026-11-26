@@ -167,6 +167,7 @@ class SharedDashboardTests(unittest.TestCase):
             updated = self.client.get("/dashboard")
         self.assertIn(b"new.person@example.com", updated.data)
         self.assertIn(b"Reauthorization required", updated.data)
+        self.assertIn(b'id="tracker-email-filter"', updated.data)
         self.assertIn(b"Connect Google", updated.data)
         self.assertNotIn(b"Reauthorize from CLI.", updated.data)
         csrf = re.search(
@@ -188,6 +189,166 @@ class SharedDashboardTests(unittest.TestCase):
             connection.close()
         self.assertEqual(remaining, 0)
         self.assertIsNotNone(restarted_app)
+
+    def test_tracker_report_counts_first_and_second_followups_by_account(self):
+        report = webapp._build_tracking_report(
+            [
+                {
+                    "account": "sender@example.com",
+                    "recipient": "first@example.com",
+                    "subject": "First thread",
+                    "first_sent_at": "2026-01-01T10:00:00+00:00",
+                    "stage": "1",
+                    "status": "active",
+                    "followup_1_sent_at": "2026-01-02T10:00:00+00:00",
+                    "followup_2_sent_at": "",
+                },
+                {
+                    "account": "sender@example.com",
+                    "recipient": "second@example.com",
+                    "subject": "Second thread",
+                    "first_sent_at": "2026-01-03T10:00:00+00:00",
+                    "stage": "2",
+                    "status": "done",
+                    "followup_1_sent_at": "2026-01-04T10:00:00+00:00",
+                    "followup_2_sent_at": "2026-01-05T10:00:00+00:00",
+                },
+            ],
+            [
+                {"email": "sender@example.com"},
+                {"email": "empty@example.com"},
+            ],
+        )
+
+        self.assertEqual(report["total_tracked"], 2)
+        self.assertEqual(report["totals"]["first_followups_sent"], 2)
+        self.assertEqual(report["totals"]["second_followups_sent"], 1)
+        self.assertEqual(
+            report["accounts"],
+            [
+                {
+                    "account": "empty@example.com",
+                    "tracked_emails": 0,
+                    "first_followups_sent": 0,
+                    "second_followups_sent": 0,
+                    "active": 0,
+                },
+                {
+                    "account": "sender@example.com",
+                    "tracked_emails": 2,
+                    "first_followups_sent": 2,
+                    "second_followups_sent": 1,
+                    "active": 1,
+                },
+            ],
+        )
+        self.assertTrue(report["emails"][0]["second_followup_sent"])
+        self.assertTrue(report["emails"][0]["first_followup_sent"])
+
+    def test_tracked_emails_api_requires_login_and_returns_paginated_tracker_data(self):
+        self._insert_account("sender@example.com")
+        rows = [
+            {
+                "account": "sender@example.com",
+                "recipient": "one@example.com",
+                "subject": "One proposal",
+                "first_sent_at": "2026-01-01T10:00:00+00:00",
+                "stage": "1",
+                "status": "active",
+                "followup_1_sent_at": "2026-01-02T10:00:00+00:00",
+                "followup_2_sent_at": "",
+            },
+            {
+                "account": "sender@example.com",
+                "recipient": "two@example.com",
+                "subject": "Two proposal",
+                "first_sent_at": "2026-01-03T10:00:00+00:00",
+                "stage": "2",
+                "status": "done",
+                "followup_1_sent_at": "2026-01-04T10:00:00+00:00",
+                "followup_2_sent_at": "2026-01-05T10:00:00+00:00",
+            },
+        ]
+        self.assertEqual(self.client.get("/api/tracked-emails").status_code, 401)
+        self._sign_in()
+
+        with patch("followup.load_csv_rows", return_value=rows):
+            response = self.client.get(
+                "/api/tracked-emails?page=2&per_page=1"
+            )
+            invalid_page = self.client.get(
+                "/api/tracked-emails?page=1&per_page=101"
+            )
+            recipient_filter = self.client.get(
+                "/api/tracked-emails?email=TWO%40EXAMPLE.COM"
+            )
+            account_filter = self.client.get(
+                "/api/tracked-emails?email=SENDER%40EXAMPLE.COM"
+            )
+
+        self.assertEqual(response.status_code, 200)
+        payload = response.get_json()
+        self.assertEqual(payload["total_tracked"], 2)
+        self.assertEqual(payload["totals"]["first_followups_sent"], 2)
+        self.assertEqual(payload["totals"]["second_followups_sent"], 1)
+        self.assertEqual(payload["page"], 2)
+        self.assertEqual(payload["emails"][0]["recipient"], "one@example.com")
+        self.assertTrue(payload["emails"][0]["first_followup_sent"])
+        self.assertFalse(payload["emails"][0]["second_followup_sent"])
+        self.assertEqual(invalid_page.status_code, 400)
+        filtered_payload = recipient_filter.get_json()
+        self.assertEqual(filtered_payload["total_tracked"], 1)
+        self.assertEqual(filtered_payload["emails"][0]["recipient"], "two@example.com")
+        self.assertEqual(filtered_payload["accounts"][0]["tracked_emails"], 1)
+        self.assertEqual(account_filter.get_json()["total_tracked"], 2)
+
+    def test_tracked_emails_api_reads_the_configured_google_sheet(self):
+        self._insert_account("missing-token@example.com")
+        self._insert_account("sheets-reader@example.com")
+        self._sign_in()
+        sheet_config = self.test_prefix + "-sheet-config.json"
+        with open(sheet_config, "w", encoding="utf-8") as file:
+            file.write("{}")
+        sheet_rows = [
+            {
+                "account": "sheets-reader@example.com",
+                "recipient": "tracked@example.com",
+                "subject": "Tracked proposal",
+                "first_sent_at": "2026-01-01T10:00:00+00:00",
+                "stage": "2",
+                "status": "done",
+                "followup_1_sent_at": "2026-01-02T10:00:00+00:00",
+                "followup_2_sent_at": "2026-01-03T10:00:00+00:00",
+            }
+        ]
+        sheets_service = object()
+
+        def get_service(email, use_sheets):
+            self.assertTrue(use_sheets)
+            if email == "missing-token@example.com":
+                raise followup.AuthorizationRequired("Connect Google.")
+            return object(), sheets_service, email
+
+        try:
+            with patch.object(followup, "SHEET_CONFIG_FILE", sheet_config), patch(
+                "followup.get_existing_service", side_effect=get_service
+            ) as get_existing_service, patch(
+                "followup.get_spreadsheet",
+                return_value=("spreadsheet-id", False),
+            ) as get_spreadsheet, patch(
+                "followup.load_rows", return_value=sheet_rows
+            ) as load_rows:
+                response = self.client.get("/api/tracked-emails")
+        finally:
+            if os.path.isfile(sheet_config):
+                os.remove(sheet_config)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.get_json()["total_tracked"], 1)
+        self.assertEqual(response.get_json()["emails"][0]["stage"], 2)
+        self.assertEqual(get_existing_service.call_count, 2)
+        get_spreadsheet.assert_called_once_with(sheets_service, create=False)
+        load_rows.assert_called_once_with(sheets_service, "spreadsheet-id")
 
     def test_dashboard_generates_google_link_and_saves_authorized_token(self):
         local_origin = "http://127.0.0.1:8000"
@@ -343,11 +504,80 @@ class SharedDashboardTests(unittest.TestCase):
                 headers={"Authorization": "Bearer test-cron-secret-long"},
             )
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.get_json(), {"sent": 2, "failed_accounts": 0})
+        self.assertEqual(
+            response.get_json(),
+            {
+                "sent": 2,
+                "failed_accounts": 0,
+                "processed_accounts": 2,
+                "accounts": [
+                    {"email": "first@example.com", "status": "completed", "sent": 1},
+                    {"email": "second@example.com", "status": "completed", "sent": 1},
+                ],
+            },
+        )
         self.assertEqual([item[0] for item in processed], [
             "first@example.com", "second@example.com"
         ])
         self.assertEqual(save_rows.call_count, 2)
+
+    def test_public_cron_url_runs_processing_for_anyone_with_the_token(self):
+        self._insert_account("public-trigger@example.com")
+        unauthorized = self.client.get("/cron?token=wrong-token")
+        self.assertEqual(unauthorized.status_code, 401)
+
+        with patch(
+            "followup.get_existing_service",
+            return_value=(ProfileService("public-trigger@example.com"), None,
+                         "public-trigger@example.com"),
+        ), patch("followup.load_csv_rows", return_value=[]), patch(
+            "followup.save_csv_rows"
+        ), patch("followup.process_account", return_value=2):
+            response = self.client.get(
+                "/cron?token=test-cron-secret-long"
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.get_json()["sent"], 2)
+        self.assertEqual(response.get_json()["processed_accounts"], 1)
+        self.assertNotIn("accounts", response.get_json())
+
+    def test_dashboard_can_run_cron_and_displays_the_trigger_url(self):
+        self._insert_account("dashboard-trigger@example.com")
+        self.assertEqual(
+            self.client.post("/cron/run-now").status_code,
+            401,
+        )
+        self._sign_in()
+        with patch(
+            "followup.get_existing_service",
+            side_effect=followup.AuthorizationRequired("Connect Google."),
+        ):
+            dashboard = self.client.get("/dashboard")
+        self.assertIn(b'id="run-cron"', dashboard.data)
+        self.assertIn(
+            b"http://localhost/cron?token=test-cron-secret-long",
+            dashboard.data,
+        )
+        csrf = re.search(
+            rb'id="run-cron"[^>]+data-csrf-token="([^"]+)"',
+            dashboard.data,
+        ).group(1).decode()
+
+        with patch(
+            "followup.get_existing_service",
+            return_value=(ProfileService("dashboard-trigger@example.com"), None,
+                         "dashboard-trigger@example.com"),
+        ), patch("followup.load_csv_rows", return_value=[]), patch(
+            "followup.save_csv_rows"
+        ), patch("followup.process_account", return_value=1):
+            response = self.client.post(
+                "/cron/run-now",
+                data={"csrf_token": csrf},
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.get_json()["sent"], 1)
 
     def test_noninteractive_service_requires_a_saved_token_without_starting_oauth(self):
         token_dir = self.test_prefix + "-missing-tokens"
