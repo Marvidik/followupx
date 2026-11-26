@@ -29,6 +29,8 @@ from datetime import datetime, timedelta, timezone
 from email.mime.text import MIMEText
 from email.utils import getaddresses, parseaddr
 
+import storage
+
 # =====================================================================
 # SETTINGS - change these whenever you need
 # =====================================================================
@@ -128,23 +130,61 @@ def parse_iso(s):
     return datetime.strptime(s, "%Y-%m-%d %H:%M:%S%z")
 
 
+def load_token_json(account):
+    database = os.environ.get("DATABASE_URL")
+    if database:
+        if not storage.is_postgres(database):
+            raise RuntimeError("DATABASE_URL must be a PostgreSQL connection URL.")
+        return storage.load_google_token(database, account)
+
+    token_file = os.path.join(TOKEN_DIR, f"{account}.json")
+    if not os.path.isfile(token_file):
+        return None
+    with open(token_file, encoding="utf-8") as token:
+        return token.read()
+
+
+def save_token_json(account, token_json):
+    database = os.environ.get("DATABASE_URL")
+    if database:
+        if not storage.is_postgres(database):
+            raise RuntimeError("DATABASE_URL must be a PostgreSQL connection URL.")
+        storage.save_google_token(database, account, token_json)
+        return
+
+    os.makedirs(TOKEN_DIR, exist_ok=True)
+    token_file = os.path.join(TOKEN_DIR, f"{account}.json")
+    temporary_file = token_file + ".tmp"
+    with open(temporary_file, "w", encoding="utf-8") as token:
+        token.write(token_json)
+    try:
+        os.chmod(temporary_file, 0o600)
+    except OSError:
+        pass
+    os.replace(temporary_file, token_file)
+
+
+def _credentials_from_json(token_json, scopes):
+    from google.oauth2.credentials import Credentials
+
+    return Credentials.from_authorized_user_info(json.loads(token_json), scopes)
+
+
 # ---------------------------------------------------------------- auth
 def get_service(account, use_sheets=False, force_reauth=False):
     """Log in to one account. Each account gets its own saved token."""
     from google.auth.exceptions import RefreshError
     from google.auth.transport.requests import Request
-    from google.oauth2.credentials import Credentials
     from google_auth_oauthlib.flow import InstalledAppFlow
     from googleapiclient.discovery import build
 
     scopes = GMAIL_SCOPES + ([SHEETS_SCOPE] if use_sheets else [])
-    os.makedirs(TOKEN_DIR, exist_ok=True)
-    token_file = os.path.join(TOKEN_DIR, f"{account}.json")
 
     creds = None
     credentials_changed = False
-    if not force_reauth and os.path.exists(token_file):
-        creds = Credentials.from_authorized_user_file(token_file, scopes)
+    token_json = None if force_reauth else load_token_json(account)
+    if token_json:
+        creds = _credentials_from_json(token_json, scopes)
         if creds and not set(scopes).issubset(set(creds.scopes or [])):
             creds = None
     if creds and not creds.valid and creds.expired and creds.refresh_token:
@@ -176,10 +216,7 @@ def get_service(account, use_sheets=False, force_reauth=False):
             "The previous saved login was left unchanged."
         )
     if credentials_changed:
-        temporary_file = token_file + ".tmp"
-        with open(temporary_file, "w", encoding="utf-8") as token:
-            token.write(creds.to_json())
-        os.replace(temporary_file, token_file)
+        save_token_json(account, creds.to_json())
     return service, sheets_service, actual
 
 
@@ -191,7 +228,6 @@ def get_existing_service(account, use_sheets=False):
     """Use a saved token only; never start an interactive OAuth flow."""
     from google.auth.exceptions import RefreshError
     from google.auth.transport.requests import Request
-    from google.oauth2.credentials import Credentials
     from googleapiclient.discovery import build
     from googleapiclient.errors import HttpError
 
@@ -200,14 +236,14 @@ def get_existing_service(account, use_sheets=False):
         raise ValueError("Invalid Google account email address.")
 
     scopes = GMAIL_SCOPES + ([SHEETS_SCOPE] if use_sheets else [])
-    token_file = os.path.join(TOKEN_DIR, f"{account}.json")
-    if not os.path.isfile(token_file):
+    token_json = load_token_json(account)
+    if not token_json:
         raise AuthorizationRequired(
             f"No saved Google login. Run `python followup.py --authorize {account}` "
             "from the project directory to connect it."
         )
     try:
-        creds = Credentials.from_authorized_user_file(token_file, scopes)
+        creds = _credentials_from_json(token_json, scopes)
     except (OSError, ValueError, json.JSONDecodeError):
         raise AuthorizationRequired(
             f"The saved Google login for {account} cannot be read. "
@@ -239,10 +275,7 @@ def get_existing_service(account, use_sheets=False):
         )
 
     if credentials_changed:
-        temporary_file = token_file + ".tmp"
-        with open(temporary_file, "w", encoding="utf-8") as token:
-            token.write(creds.to_json())
-        os.replace(temporary_file, token_file)
+        save_token_json(account, creds.to_json())
 
     service = build("gmail", "v1", credentials=creds)
     sheets_service = build("sheets", "v4", credentials=creds) if use_sheets else None
@@ -265,6 +298,12 @@ def get_existing_service(account, use_sheets=False):
 
 # ---------------------------------------------------------- tracker storage
 def load_csv_rows():
+    database = os.environ.get("DATABASE_URL")
+    if database:
+        if not storage.is_postgres(database):
+            raise RuntimeError("DATABASE_URL must be a PostgreSQL connection URL.")
+        return storage.load_tracker_rows(database)
+
     if not os.path.exists(LEGACY_CSV_FILE):
         return []
     with open(LEGACY_CSV_FILE, newline="", encoding="utf-8") as f:
@@ -276,6 +315,13 @@ def load_csv_rows():
 
 
 def save_csv_rows(rows):
+    database = os.environ.get("DATABASE_URL")
+    if database:
+        if not storage.is_postgres(database):
+            raise RuntimeError("DATABASE_URL must be a PostgreSQL connection URL.")
+        storage.save_tracker_rows(database, rows)
+        return
+
     tmp = LEGACY_CSV_FILE + ".tmp"
     with open(tmp, "w", newline="", encoding="utf-8") as f:
         writer = csv.DictWriter(f, fieldnames=TRACKER_COLUMNS)

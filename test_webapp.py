@@ -35,6 +35,10 @@ class ProfileService:
 
 class SharedDashboardTests(unittest.TestCase):
     def setUp(self):
+        self.database_env_patcher = patch.dict(
+            os.environ, {"DATABASE_URL": "", "TOKEN_ENCRYPTION_KEY": ""}
+        )
+        self.database_env_patcher.start()
         self.test_prefix = os.path.join(
             os.path.dirname(__file__), ".test-webapp-" + secrets.token_hex(8)
         )
@@ -61,6 +65,7 @@ class SharedDashboardTests(unittest.TestCase):
     def tearDown(self):
         self.sheet_config_patcher.stop()
         self.accounts_patcher.stop()
+        self.database_env_patcher.stop()
         for suffix in ("", "-journal", "-wal", "-shm"):
             path = self.database + suffix
             if os.path.exists(path):

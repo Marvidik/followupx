@@ -1,11 +1,9 @@
 """Shared-password web dashboard for the existing Gmail follow-up automation."""
 
-import contextlib
 import hmac
 import os
 import re
 import secrets
-import sqlite3
 import threading
 import time
 import traceback
@@ -22,6 +20,7 @@ from flask import (
 )
 
 import followup
+import storage
 
 
 OAUTH_FLOW_TTL_SECONDS = 600
@@ -614,85 +613,20 @@ def _constant_time_equal(expected, supplied):
     return hmac.compare_digest(expected.encode("utf-8"), supplied.encode("utf-8"))
 
 
-def _connect(database):
-    connection = sqlite3.connect(database, timeout=30)
-    connection.row_factory = sqlite3.Row
-    connection.execute("PRAGMA busy_timeout = 30000")
-    return connection
-
-
-@contextlib.contextmanager
-def _database(database):
-    connection = _connect(database)
-    try:
-        yield connection
-        connection.commit()
-    except Exception:
-        connection.rollback()
-        raise
-    finally:
-        connection.close()
-
-
 def _consume_oauth_flow(database, state):
-    with _database(database) as connection:
-        connection.execute("BEGIN IMMEDIATE")
-        flow = connection.execute(
-            """SELECT email, redirect_uri, code_verifier, created_at
-               FROM oauth_flows WHERE state = ?""",
-            (state,),
+    with storage.transaction(database) as connection:
+        flow = storage.execute(
+            connection,
+            """DELETE FROM oauth_flows
+               WHERE state = ? AND created_at >= ?
+               RETURNING email, redirect_uri, code_verifier, created_at""",
+            (state, time.time() - OAUTH_FLOW_TTL_SECONDS),
         ).fetchone()
-        if flow is None:
-            return None
-        connection.execute("DELETE FROM oauth_flows WHERE state = ?", (state,))
-        if time.time() - flow["created_at"] > OAUTH_FLOW_TTL_SECONDS:
-            return None
-        return dict(flow)
+    return dict(flow) if flow else None
 
 
 def _initialize_database(database):
-    if database != ":memory:":
-        os.makedirs(os.path.dirname(os.path.abspath(database)), exist_ok=True)
-        if not os.path.exists(database):
-            descriptor = os.open(database, os.O_CREAT | os.O_WRONLY, 0o600)
-            os.close(descriptor)
-        try:
-            os.chmod(database, 0o600)
-        except OSError:
-            pass
-    with _database(database) as connection:
-        connection.execute("BEGIN IMMEDIATE")
-        accounts_table_exists = connection.execute(
-            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'accounts'"
-        ).fetchone() is not None
-        connection.execute(
-            """CREATE TABLE IF NOT EXISTS accounts (
-                   email TEXT PRIMARY KEY COLLATE NOCASE,
-                   added_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-               )"""
-        )
-        connection.execute(
-            """CREATE TABLE IF NOT EXISTS cron_runs (
-                   id INTEGER PRIMARY KEY CHECK (id = 1),
-                   owner TEXT NOT NULL,
-                   started_at REAL NOT NULL
-               )"""
-        )
-        connection.execute(
-            """CREATE TABLE IF NOT EXISTS oauth_flows (
-                   state TEXT PRIMARY KEY,
-                   email TEXT NOT NULL,
-                   redirect_uri TEXT NOT NULL,
-                   code_verifier TEXT NOT NULL,
-                   created_at REAL NOT NULL
-               )"""
-        )
-        if not accounts_table_exists:
-            for account in followup.ACCOUNTS:
-                connection.execute(
-                    "INSERT OR IGNORE INTO accounts (email) VALUES (?)",
-                    (account.strip().lower(),),
-                )
+    storage.initialize(database, followup.ACCOUNTS)
 
 
 def _is_valid_account_email(email):
@@ -774,7 +708,8 @@ def create_app(config=None):
         SECRET_KEY=os.environ.get("SESSION_SECRET"),
         APP_PASSWORD=os.environ.get("APP_PASSWORD"),
         CRON_TOKEN=os.environ.get("CRON_TOKEN"),
-        DATABASE=os.environ.get("WEB_DATABASE", "followupx.sqlite3"),
+        DATABASE=os.environ.get("DATABASE_URL")
+        or os.environ.get("WEB_DATABASE", "followupx.sqlite3"),
         SESSION_COOKIE_SECURE=_env_bool("SESSION_COOKIE_SECURE", True),
         SESSION_COOKIE_HTTPONLY=True,
         SESSION_COOKIE_SAMESITE="Lax",
@@ -804,6 +739,14 @@ def create_app(config=None):
             )
 
     database = app.config["DATABASE"]
+    if (
+        os.environ.get("DATABASE_URL")
+        and not (config and "DATABASE" in config)
+        and not storage.is_postgres(database)
+    ):
+        raise RuntimeError("DATABASE_URL must be a PostgreSQL connection URL.")
+    if storage.is_postgres(database):
+        storage.validate_token_key()
     _initialize_database(database)
     cron_lock = threading.Lock()
 
@@ -824,16 +767,23 @@ def create_app(config=None):
             abort(400, description="Invalid form submission. Reload the page and retry.")
 
     def current_accounts():
-        with _database(database) as connection:
+        with storage.transaction(database) as connection:
             return [
                 {"email": row["email"], "added_at": row["added_at"]}
-                for row in connection.execute(
+                for row in storage.execute(
+                    connection,
                     "SELECT email, added_at FROM accounts ORDER BY email"
                 ).fetchall()
             ]
 
+    def uses_sheets():
+        return (
+            not storage.is_postgres(database)
+            and os.path.exists(followup.SHEET_CONFIG_FILE)
+        )
+
     def load_tracker_rows():
-        if not os.path.exists(followup.SHEET_CONFIG_FILE):
+        if not uses_sheets():
             return followup.load_csv_rows()
 
         accounts = current_accounts()
@@ -909,7 +859,7 @@ def create_app(config=None):
         if not authenticated():
             return redirect(url_for("login"))
         token = csrf_token()
-        use_sheets = os.path.exists(followup.SHEET_CONFIG_FILE)
+        use_sheets = uses_sheets()
         accounts = [
             account_status(account["email"], account["added_at"], use_sheets)
             for account in current_accounts()
@@ -996,8 +946,9 @@ def create_app(config=None):
         email = request.form.get("email", "").strip().lower()
         if not _is_valid_account_email(email):
             abort(400, description="Enter a valid Google account email address.")
-        with _database(database) as connection:
-            connection.execute(
+        with storage.transaction(database) as connection:
+            storage.execute(
+                connection,
                 "INSERT OR IGNORE INTO accounts (email) VALUES (?)", (email,)
             )
         return redirect(url_for("dashboard"))
@@ -1027,7 +978,7 @@ def create_app(config=None):
 
         from google_auth_oauthlib.flow import InstalledAppFlow
 
-        use_sheets = os.path.exists(followup.SHEET_CONFIG_FILE)
+        use_sheets = uses_sheets()
         scopes = followup.GMAIL_SCOPES + (
             [followup.SHEETS_SCOPE] if use_sheets else []
         )
@@ -1044,12 +995,14 @@ def create_app(config=None):
             login_hint=email,
             prompt="consent",
         )
-        with _database(database) as connection:
-            connection.execute(
+        with storage.transaction(database) as connection:
+            storage.execute(
+                connection,
                 "DELETE FROM oauth_flows WHERE created_at < ?",
                 (time.time() - OAUTH_FLOW_TTL_SECONDS,),
             )
-            connection.execute(
+            storage.execute(
+                connection,
                 """INSERT INTO oauth_flows
                    (state, email, redirect_uri, code_verifier, created_at)
                    VALUES (?, ?, ?, ?, ?)""",
@@ -1103,7 +1056,7 @@ def create_app(config=None):
             from google_auth_oauthlib.flow import InstalledAppFlow
             from googleapiclient.discovery import build
 
-            use_sheets = os.path.exists(followup.SHEET_CONFIG_FILE)
+            use_sheets = uses_sheets()
             scopes = followup.GMAIL_SCOPES + (
                 [followup.SHEETS_SCOPE] if use_sheets else []
             )
@@ -1129,16 +1082,7 @@ def create_app(config=None):
                 session["oauth_notice_error"] = True
                 return redirect(url_for("dashboard"))
 
-            os.makedirs(followup.TOKEN_DIR, exist_ok=True)
-            token_file = os.path.join(followup.TOKEN_DIR, f"{email}.json")
-            temporary_file = token_file + ".tmp"
-            with open(temporary_file, "w", encoding="utf-8") as token_file_handle:
-                token_file_handle.write(credentials.to_json())
-            try:
-                os.chmod(temporary_file, 0o600)
-            except OSError:
-                pass
-            os.replace(temporary_file, token_file)
+            followup.save_token_json(email, credentials.to_json())
         except Exception as error:
             stack = " -> ".join(
                 f"{os.path.basename(frame.filename)}:{frame.name}:{frame.lineno}"
@@ -1168,8 +1112,10 @@ def create_app(config=None):
         email = request.form.get("email", "").strip().lower()
         if not _is_valid_account_email(email):
             abort(400, description="Invalid account.")
-        with _database(database) as connection:
-            connection.execute("DELETE FROM accounts WHERE email = ?", (email,))
+        with storage.transaction(database) as connection:
+            storage.execute(
+                connection, "DELETE FROM accounts WHERE email = ?", (email,)
+            )
         return redirect(url_for("dashboard"))
 
     @app.post("/logout")
@@ -1186,21 +1132,24 @@ def create_app(config=None):
 
         lock_owner = secrets.token_urlsafe(24)
         try:
-            with _database(database) as connection:
-                connection.execute("BEGIN IMMEDIATE")
-                lock = connection.execute(
-                    "SELECT owner, started_at FROM cron_runs WHERE id = 1"
+            now = time.time()
+            with storage.transaction(database) as connection:
+                claimed = storage.execute(
+                    connection,
+                    """INSERT INTO cron_runs (id, owner, started_at)
+                       VALUES (1, ?, ?)
+                       ON CONFLICT (id) DO UPDATE SET
+                           owner = excluded.owner,
+                           started_at = excluded.started_at
+                       WHERE cron_runs.started_at < ?
+                       RETURNING owner""",
+                    (lock_owner, now, now - 6 * 60 * 60),
                 ).fetchone()
-                if lock and time.time() - lock["started_at"] < 6 * 60 * 60:
+                if claimed is None:
                     cron_lock.release()
                     return {
                         "error": "A scheduled run is already in progress."
                     }, 409
-                connection.execute("DELETE FROM cron_runs WHERE id = 1")
-                connection.execute(
-                    "INSERT INTO cron_runs (id, owner, started_at) VALUES (1, ?, ?)",
-                    (lock_owner, time.time()),
-                )
         except Exception as error:
             cron_lock.release()
             app.logger.error(
@@ -1214,7 +1163,7 @@ def create_app(config=None):
         account_results = []
         try:
             accounts = current_accounts()
-            use_sheets = os.path.exists(followup.SHEET_CONFIG_FILE)
+            use_sheets = uses_sheets()
             rows = None
             spreadsheet_id = None
             for account in accounts:
@@ -1262,8 +1211,9 @@ def create_app(config=None):
             return {"error": "Scheduled processing failed."}, 503
         finally:
             try:
-                with _database(database) as connection:
-                    connection.execute(
+                with storage.transaction(database) as connection:
+                    storage.execute(
+                        connection,
                         "DELETE FROM cron_runs WHERE id = 1 AND owner = ?",
                         (lock_owner,),
                     )
