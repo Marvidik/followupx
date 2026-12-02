@@ -117,12 +117,35 @@ class SharedDashboardTests(unittest.TestCase):
         root = self.client.get("/")
         login = self.client.get("/login")
         dashboard = self.client.get("/dashboard")
-        self.assertEqual(root.status_code, 302)
+        self.assertEqual(root.status_code, 200)
+        self.assertIn(b"Good follow-ups.", root.data)
+        self.assertIn(b"href=\"/login\"", root.data)
         self.assertEqual(login.status_code, 200)
         self.assertEqual(dashboard.status_code, 302)
         for response in (root, login, dashboard):
             self.assertNotIn(b"private-account@example.com", response.data)
             self.assertNotIn(b"customer@example.com", response.data)
+
+    def test_privacy_and_terms_are_public_and_linked_from_the_ui(self):
+        privacy = self.client.get("/privacy")
+        terms = self.client.get("/terms")
+        login = self.client.get("/login")
+
+        self.assertEqual(privacy.status_code, 200)
+        self.assertIn(b"not a public or consumer service", privacy.data)
+        self.assertIn(b"reads sent messages and their threads", privacy.data)
+        self.assertEqual(terms.status_code, 200)
+        self.assertIn(b"up to two scheduled follow-up replies", terms.data)
+        self.assertIn(b'href="/privacy"', login.data)
+        self.assertIn(b'href="/terms"', login.data)
+        self._sign_in()
+        dashboard = self.client.get("/dashboard")
+        self.assertEqual(dashboard.status_code, 200)
+        self.assertIn(b'href="/privacy"', dashboard.data)
+        self.assertIn(b'href="/terms"', dashboard.data)
+        homepage = self.client.get("/")
+        self.assertEqual(homepage.status_code, 200)
+        self.assertIn(b"Go to your dashboard", homepage.data)
 
     def test_shared_password_authenticates_dashboard_and_rejects_bad_password(self):
         self._insert_account("staff@example.com")

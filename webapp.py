@@ -27,6 +27,196 @@ import storage
 OAUTH_FLOW_TTL_SECONDS = 600
 
 
+HOME_PAGE = """<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Followupx helps the internal team keep proposal follow-ups on schedule.">
+  <title>Followupx | Better follow-ups, on time</title>
+  <style>
+    :root { color-scheme: light; font-family: Inter, "Segoe UI", sans-serif; color: #242631; background: #fff; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #fff; }
+    a { color: inherit; }
+    .site-header { height: 76px; display: flex; align-items: center; justify-content: space-between; width: min(1160px, calc(100% - 48px)); margin: 0 auto; }
+    .brand { display: inline-flex; align-items: center; gap: 10px; text-decoration: none; font-size: 17px; font-weight: 780; letter-spacing: -.045em; }
+    .brand-mark { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 11px; background: #f26a32; color: #fff; font-size: 18px; }
+    .header-right { display: flex; align-items: center; gap: 22px; }
+    .internal-label { display: inline-flex; align-items: center; gap: 8px; color: #858b96; font-size: 12px; }
+    .internal-label::before { width: 7px; height: 7px; border-radius: 50%; background: #e87946; content: ""; }
+    .header-link { color: #4b505c; font-size: 13px; font-weight: 650; text-decoration: none; }
+    .header-link:hover { color: #dc5827; }
+    .button { display: inline-flex; align-items: center; justify-content: center; min-height: 46px; padding: 0 19px; border-radius: 9px; background: #f26a32; color: #fff; font-size: 13px; font-weight: 700; text-decoration: none; box-shadow: 0 6px 16px #f26a3233; transition: background .15s, transform .15s; }
+    .button:hover { background: #df5927; transform: translateY(-1px); }
+    .button.secondary { border: 1px solid #e8e9ed; background: #fff; color: #363a45; box-shadow: none; }
+    .button.secondary:hover { border-color: #f2b59c; color: #dc5827; }
+    .hero-wrap { width: min(1160px, calc(100% - 48px)); margin: 30px auto 0; }
+    .hero { display: grid; grid-template-columns: 1.03fr .97fr; gap: 35px; align-items: center; min-height: 490px; padding: clamp(32px, 6vw, 72px); overflow: hidden; border: 1px solid #f0e9e5; border-radius: 25px; background: radial-gradient(ellipse at 100% 0, #fff4e8 0, transparent 40%), linear-gradient(135deg, #fffaf7 0%, #fff 58%); }
+    .hero-copy { position: relative; z-index: 1; }
+    .eyebrow { display: inline-flex; align-items: center; gap: 8px; margin: 0 0 21px; color: #db5e2e; font-size: 11px; font-weight: 780; letter-spacing: .13em; text-transform: uppercase; }
+    .eyebrow::before { width: 19px; height: 2px; background: currentColor; content: ""; }
+    h1 { max-width: 560px; margin: 0; font-size: clamp(43px, 6.1vw, 70px); letter-spacing: -.075em; line-height: .99; }
+    h1 span { color: #ef6c37; }
+    .hero-description { max-width: 480px; margin: 23px 0 27px; color: #6f7480; font-size: 16px; line-height: 1.75; }
+    .hero-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 11px; }
+    .hero-note { display: flex; align-items: flex-start; gap: 9px; max-width: 430px; margin-top: 21px; color: #858b96; font-size: 11px; line-height: 1.6; }
+    .hero-note b { color: #565b66; }
+    .hero-note-icon { flex: 0 0 16px; width: 16px; height: 16px; display: grid; place-items: center; margin-top: 1px; border-radius: 50%; background: #f8e9df; color: #bc572f; font-size: 10px; font-weight: 800; }
+    .visual { position: relative; min-height: 355px; display: grid; place-items: center; }
+    .visual-glow { position: absolute; width: 330px; height: 330px; border-radius: 50%; background: radial-gradient(circle, #ffd8bd 0, #ffe9dc88 48%, transparent 72%); }
+    .visual-orbit { position: absolute; width: 315px; height: 315px; border: 1px solid #efb3918a; border-radius: 50%; transform: rotate(-24deg) scaleY(.72); }
+    .visual-orbit::after { position: absolute; top: 16%; right: 12%; width: 10px; height: 10px; border-radius: 50%; background: #f26a32; box-shadow: 0 0 0 6px #f26a3218; content: ""; }
+    .activity-card { position: relative; z-index: 1; width: min(370px, 100%); padding: 22px; border: 1px solid #ece8e6; border-radius: 17px; background: #fff; box-shadow: 0 24px 65px #493b351a, 0 3px 10px #493b3508; transform: rotate(-2deg); }
+    .activity-top { display: flex; align-items: center; justify-content: space-between; padding-bottom: 17px; border-bottom: 1px solid #f0eff0; }
+    .activity-title { font-size: 13px; font-weight: 750; }
+    .live-pill { display: inline-flex; align-items: center; gap: 6px; padding: 6px 9px; border-radius: 99px; background: #eef8f0; color: #3a8752; font-size: 10px; font-weight: 700; }
+    .live-pill::before { width: 6px; height: 6px; border-radius: 50%; background: #4fa968; content: ""; }
+    .activity-row { display: grid; grid-template-columns: 34px 1fr auto; gap: 11px; align-items: center; padding: 17px 0; border-bottom: 1px solid #f3f2f2; }
+    .activity-row:last-child { padding-bottom: 0; border-bottom: 0; }
+    .row-icon { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 10px; background: #fff1e9; color: #e66c3b; font-size: 13px; font-weight: 800; }
+    .row-icon.green { background: #edf7ef; color: #45885a; }
+    .row-main strong, .row-main span { display: block; }
+    .row-main strong { color: #30333c; font-size: 11px; font-weight: 700; }
+    .row-main span { margin-top: 4px; color: #989ca5; font-size: 10px; }
+    .row-state { color: #777e88; font-size: 10px; font-weight: 650; }
+    .activity-bottom { display: flex; align-items: center; justify-content: space-between; margin-top: 18px; padding: 12px 13px; border-radius: 10px; background: #faf8f7; color: #777d87; font-size: 10px; }
+    .activity-bottom strong { color: #383c46; font-size: 11px; }
+    .floating-stamp { position: absolute; z-index: 2; right: 1%; bottom: 17%; display: flex; align-items: center; gap: 9px; padding: 12px 14px; border: 1px solid #f0e9e5; border-radius: 12px; background: #fff; box-shadow: 0 12px 28px #493b3514; color: #515661; font-size: 10px; font-weight: 700; transform: rotate(3deg); }
+    .stamp-check { width: 20px; height: 20px; display: grid; place-items: center; border-radius: 50%; background: #eaf6ed; color: #418b56; font-size: 11px; }
+    .proof-strip { display: flex; align-items: center; justify-content: center; gap: 12px; padding: 27px 20px 10px; color: #858b96; font-size: 11px; }
+    .proof-dot { width: 4px; height: 4px; border-radius: 50%; background: #e67848; }
+    .features { width: min(1040px, calc(100% - 48px)); margin: 66px auto 80px; }
+    .section-heading { max-width: 560px; margin: 0 auto 34px; text-align: center; }
+    .section-heading .eyebrow { margin-bottom: 12px; }
+    h2 { margin: 0; font-size: clamp(27px, 3.5vw, 38px); letter-spacing: -.055em; }
+    .section-heading p { margin: 12px 0 0; color: #858b96; font-size: 14px; line-height: 1.7; }
+    .feature-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+    .feature { min-height: 205px; padding: 23px; border: 1px solid #eceef1; border-radius: 15px; background: #fff; }
+    .feature-icon { width: 38px; height: 38px; display: grid; place-items: center; margin-bottom: 20px; border-radius: 11px; background: #fff1e9; color: #df6534; font-size: 15px; font-weight: 800; }
+    .feature:nth-child(2) .feature-icon { background: #f0efff; color: #6e65bd; }
+    .feature:nth-child(3) .feature-icon { background: #edf7ef; color: #43885a; }
+    .feature h3 { margin: 0; font-size: 14px; letter-spacing: -.02em; }
+    .feature p { margin: 9px 0 0; color: #858b96; font-size: 12px; line-height: 1.7; }
+    .bottom-cta { display: flex; align-items: center; justify-content: space-between; gap: 20px; width: min(1040px, calc(100% - 48px)); margin: 0 auto 72px; padding: 27px 30px; border-radius: 16px; background: #272a34; color: #fff; }
+    .bottom-cta h2 { font-size: 21px; }
+    .bottom-cta p { margin: 6px 0 0; color: #c4c6ce; font-size: 12px; }
+    .bottom-cta .button { flex: 0 0 auto; background: #f26a32; }
+    .site-footer { display: flex; align-items: center; justify-content: space-between; gap: 18px; width: min(1160px, calc(100% - 48px)); margin: 0 auto; padding: 22px 0 28px; border-top: 1px solid #eceef1; color: #858b96; font-size: 11px; }
+    .footer-links { display: flex; gap: 18px; }
+    .footer-links a { text-decoration: none; }
+    .footer-links a:hover { color: #dc5827; }
+    @media (max-width: 760px) {
+      .site-header, .hero-wrap, .site-footer { width: calc(100% - 32px); }
+      .site-header { height: 66px; }
+      .header-right { gap: 12px; }
+      .internal-label { display: none; }
+      .hero-wrap { margin-top: 12px; }
+      .hero { grid-template-columns: 1fr; gap: 8px; padding: 35px 27px 18px; border-radius: 19px; }
+      h1 { max-width: 560px; font-size: clamp(43px, 11vw, 62px); }
+      .hero-description { margin: 17px 0 21px; font-size: 14px; }
+      .visual { min-height: 300px; margin: 0 -8px; }
+      .visual-glow { width: 270px; height: 270px; }
+      .visual-orbit { width: 260px; height: 260px; }
+      .activity-card { width: min(340px, calc(100% - 26px)); padding: 17px; }
+      .floating-stamp { right: 0; bottom: 11%; }
+      .features { width: calc(100% - 32px); margin: 53px auto 58px; }
+      .feature-grid { grid-template-columns: 1fr; }
+      .feature { min-height: auto; }
+      .feature-icon { margin-bottom: 14px; }
+      .bottom-cta { align-items: flex-start; flex-direction: column; width: calc(100% - 32px); margin-bottom: 48px; padding: 23px; }
+      .site-footer { align-items: flex-start; flex-direction: column; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; }
+    }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <a class="brand" href="{{ url_for('index') }}"><span class="brand-mark">F</span> Followupx</a>
+    <div class="header-right">
+      <span class="internal-label">Internal team workspace</span>
+      <a class="header-link" href="{{ url_for('privacy') }}">Privacy</a>
+      <a class="button secondary" href="{{ url_for('dashboard' if authenticated else 'login') }}">{% if authenticated %}Open dashboard{% else %}Team sign in{% endif %}</a>
+    </div>
+  </header>
+  <main>
+    <section class="hero-wrap">
+      <div class="hero">
+        <div class="hero-copy">
+          <p class="eyebrow">The follow-up, handled</p>
+          <h1>Good follow-ups.<br><span>Right on time.</span></h1>
+          <p class="hero-description">Followupx keeps proposal conversations moving with thoughtful, scheduled follow-ups from the Gmail accounts your team connects.</p>
+          <div class="hero-actions">
+            <a class="button" href="{{ url_for('dashboard' if authenticated else 'login') }}">{% if authenticated %}Go to your dashboard{% else %}Sign in to your workspace{% endif %} <span aria-hidden="true">&nbsp;→</span></a>
+            <a class="button secondary" href="#how-it-works">See how it works</a>
+          </div>
+          <div class="hero-note"><span class="hero-note-icon" aria-hidden="true">i</span><span><b>Private by design.</b> This is an internal tool for authorized team members—not a public service and not open for sign-up.</span></div>
+        </div>
+        <div class="visual" aria-label="Illustration of scheduled email follow-ups">
+          <div class="visual-glow" aria-hidden="true"></div>
+          <div class="visual-orbit" aria-hidden="true"></div>
+          <div class="activity-card">
+            <div class="activity-top"><span class="activity-title">Proposal follow-ups</span><span class="live-pill">On track</span></div>
+            <div class="activity-row">
+              <span class="row-icon" aria-hidden="true">↗</span>
+              <span class="row-main"><strong>Proposal sent</strong><span>Conversation added to your tracker</span></span>
+              <span class="row-state">Tracked</span>
+            </div>
+            <div class="activity-row">
+              <span class="row-icon green" aria-hidden="true">✓</span>
+              <span class="row-main"><strong>Reply detected</strong><span>Follow-ups pause when they reply</span></span>
+              <span class="row-state">Updated</span>
+            </div>
+            <div class="activity-bottom"><span>Next step</span><strong>Follow up when due</strong></div>
+          </div>
+          <div class="floating-stamp"><span class="stamp-check" aria-hidden="true">✓</span>Stay on top of every thread</div>
+        </div>
+      </div>
+      <div class="proof-strip"><span>Built for your internal team</span><span class="proof-dot"></span><span>Works with connected Gmail accounts</span><span class="proof-dot"></span><span>No public sign-up</span></div>
+    </section>
+    <section class="features" id="how-it-works">
+      <div class="section-heading">
+        <p class="eyebrow">Simple by design</p>
+        <h2>More consistency.<br>Less keeping track.</h2>
+        <p>A focused workflow for the proposal conversations your team has already started.</p>
+      </div>
+      <div class="feature-grid">
+        <article class="feature">
+          <span class="feature-icon" aria-hidden="true">01</span>
+          <h3>Find the conversations</h3>
+          <p>Followupx checks connected Sent folders for proposal threads and keeps their activity together in one tracker.</p>
+        </article>
+        <article class="feature">
+          <span class="feature-icon" aria-hidden="true">02</span>
+          <h3>Follow up on schedule</h3>
+          <p>Configured timing and message templates help make sure the right follow-up goes out when it is due.</p>
+        </article>
+        <article class="feature">
+          <span class="feature-icon" aria-hidden="true">03</span>
+          <h3>Keep the context</h3>
+          <p>See what has been sent, and let the workflow pause when a reply or bounce is detected.</p>
+        </article>
+      </div>
+    </section>
+    <section class="bottom-cta">
+      <div><h2>Ready to pick up where you left off?</h2><p>Sign in to the shared Followupx workspace.</p></div>
+      <a class="button" href="{{ url_for('dashboard' if authenticated else 'login') }}">{% if authenticated %}Open dashboard{% else %}Team sign in{% endif %} <span aria-hidden="true">&nbsp;→</span></a>
+    </section>
+  </main>
+  <footer class="site-footer">
+    <span>© Followupx · Internal team workspace</span>
+    <nav class="footer-links" aria-label="Legal information">
+      <a href="{{ url_for('privacy') }}">Privacy</a>
+      <a href="{{ url_for('terms') }}">Terms of service</a>
+    </nav>
+  </footer>
+</body>
+</html>
+"""
+
+
 def _web_oauth_client_config(app_config):
     client_id = app_config.get("GOOGLE_OAUTH_CLIENT_ID")
     client_secret = app_config.get("GOOGLE_OAUTH_CLIENT_SECRET")
@@ -81,6 +271,9 @@ LOGIN_PAGE = """<!doctype html>
     button { height: 48px; width: 100%; margin-top: 20px; border: 0; border-radius: 9px; background: #f26a32; color: white; cursor: pointer; font: inherit; font-weight: 700; transition: background .15s, transform .15s; }
     button:hover { background: #df5927; transform: translateY(-1px); }
     .shared-note { margin: 18px 0 0; color: #8a909a; font-size: 12px; }
+    .policy-links { display: flex; gap: 16px; margin-top: 20px; color: #777d88; font-size: 12px; }
+    .policy-links a { color: inherit; text-decoration: none; }
+    .policy-links a:hover { color: #dc5827; }
     .hero { position: relative; display: flex; min-height: 100%; flex-direction: column; justify-content: flex-end; overflow: hidden; padding: 42px; color: white; background: radial-gradient(ellipse at 75% 22%, #ffd0a0 0, transparent 26%), radial-gradient(ellipse at 24% 40%, #ffb174 0, transparent 38%), linear-gradient(145deg, #7a342c 0%, #ba4d30 48%, #f47a32 100%); }
     .hero::before, .hero::after { position: absolute; content: ""; border: 1px solid #ffffff30; border-radius: 50%; }
     .hero::before { width: 390px; height: 390px; right: -90px; top: 45px; }
@@ -113,7 +306,11 @@ LOGIN_PAGE = """<!doctype html>
         <input id="password" type="password" name="password" required autocomplete="current-password" autofocus>
         <button type="submit">Sign in</button>
       </form>
-      <p class="shared-note">One private dashboard shared with your team.</p>
+      <p class="shared-note">For authorized members of the internal team only. This is not a public service and has no public sign-up.</p>
+      <nav class="policy-links" aria-label="Legal information">
+        <a href="{{ url_for('privacy') }}">Privacy</a>
+        <a href="{{ url_for('terms') }}">Terms of service</a>
+      </nav>
     </section>
     <aside class="hero">
       <div class="hero-art" aria-hidden="true"></div>
@@ -231,6 +428,9 @@ DASHBOARD_PAGE = """<!doctype html>
     .notice { margin-bottom: 18px; padding: 12px 15px; border-radius: 9px; background: #eaf7ed; color: #287044; font-size: 13px; }
     .notice.error { background: #fff0ed; color: #ae402c; }
     .footnote { margin: 16px 2px; color: #969ba4; font-size: 11px; line-height: 1.6; }
+    .policy-links { display: flex; gap: 16px; margin: 24px 2px 0; color: #858b96; font-size: 12px; }
+    .policy-links a { color: inherit; text-decoration: none; }
+    .policy-links a:hover { color: #dc5827; }
     @media (max-width: 700px) {
       .topbar { height: 62px; padding: 0 18px; }
       .team-label { display: none; }
@@ -381,6 +581,10 @@ DASHBOARD_PAGE = """<!doctype html>
       </div>
     </section>
     <p class="footnote">Google authorization opens in your browser and returns you to this local server. Keep this app running until the connection finishes.</p>
+    <nav class="policy-links" aria-label="Legal information">
+      <a href="{{ url_for('privacy') }}">Privacy</a>
+      <a href="{{ url_for('terms') }}">Terms of service</a>
+    </nav>
   </main>
   <script>
     const runCronButton = document.getElementById("run-cron");
@@ -625,6 +829,146 @@ DASHBOARD_PAGE = """<!doctype html>
 </html>
 """
 
+POLICY_PAGE = """<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ title }} | Followupx</title>
+  <style>
+    :root { color-scheme: light; font-family: Inter, "Segoe UI", sans-serif; color: #252831; background: #f6f7f9; }
+    * { box-sizing: border-box; }
+    body { min-height: 100vh; margin: 0; background: #f6f7f9; }
+    .topbar { height: 72px; display: flex; align-items: center; justify-content: space-between; padding: 0 max(24px, calc((100% - 900px) / 2)); border-bottom: 1px solid #eceef1; background: #fff; }
+    .brand { display: flex; align-items: center; gap: 10px; color: #252831; font-size: 16px; font-weight: 750; letter-spacing: -.04em; text-decoration: none; }
+    .brand-mark { width: 32px; height: 32px; display: grid; place-items: center; border-radius: 10px; background: #f26a32; color: #fff; font-size: 17px; }
+    .policy-nav, .policy-footer { display: flex; gap: 18px; color: #858b96; font-size: 12px; }
+    .policy-nav a, .policy-footer a { color: inherit; text-decoration: none; }
+    .policy-nav a:hover, .policy-footer a:hover { color: #dc5827; }
+    .page { width: min(900px, calc(100% - 40px)); margin: 42px auto 70px; }
+    .eyebrow { margin: 0 0 8px; color: #e66532; font-size: 11px; font-weight: 750; letter-spacing: .13em; text-transform: uppercase; }
+    h1 { margin: 0; font-size: clamp(30px, 4vw, 40px); letter-spacing: -.05em; }
+    .intro { max-width: 700px; margin: 10px 0 28px; color: #777d88; font-size: 14px; line-height: 1.7; }
+    .notice { margin-bottom: 24px; padding: 14px 17px; border: 1px solid #f1d2b7; border-radius: 10px; background: #fff9f3; color: #7d4725; font-size: 13px; font-weight: 650; }
+    .policy-content { padding: clamp(22px, 5vw, 38px); border: 1px solid #e8eaee; border-radius: 15px; background: #fff; box-shadow: 0 8px 24px #232b3810; }
+    .policy-content section + section { margin-top: 26px; padding-top: 24px; border-top: 1px solid #eceef1; }
+    h2 { margin: 0 0 9px; font-size: 16px; letter-spacing: -.02em; }
+    .policy-content p { margin: 0; color: #626875; font-size: 13px; line-height: 1.75; }
+    .policy-content p + p { margin-top: 10px; }
+    .policy-footer { margin-top: 24px; }
+    @media (max-width: 600px) {
+      .topbar { height: 62px; padding: 0 18px; }
+      .topbar .team-label { display: none; }
+      .page { width: calc(100% - 28px); margin-top: 28px; }
+      .policy-nav { gap: 12px; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="{{ url_for('index') }}"><span class="brand-mark">F</span> Followupx</a>
+    <nav class="policy-nav" aria-label="Legal information">
+      <a href="{{ url_for('privacy') }}">Privacy</a>
+      <a href="{{ url_for('terms') }}">Terms</a>
+    </nav>
+  </header>
+  <main class="page">
+    <p class="eyebrow">Internal team workspace · Last updated December 2, 2026</p>
+    <h1>{{ title }}</h1>
+    <p class="intro">{{ intro }}</p>
+    <div class="notice">Internal use only. Followupx is an internal system for authorized team members, not a public or consumer service.</div>
+    <article class="policy-content">
+      {% for section in sections %}
+      <section>
+        <h2>{{ section.heading }}</h2>
+        {% for paragraph in section.paragraphs %}<p>{{ paragraph }}</p>{% endfor %}
+      </section>
+      {% endfor %}
+    </article>
+    <nav class="policy-footer" aria-label="Legal information">
+      <a href="{{ url_for('privacy') }}">Privacy</a>
+      <a href="{{ url_for('terms') }}">Terms of service</a>
+      <a href="{{ url_for('index') }}">Back to Followupx</a>
+    </nav>
+  </main>
+</body>
+</html>
+"""
+
+PRIVACY_SECTIONS = [
+    {
+        "heading": "Information the app handles",
+        "paragraphs": [
+            "Followupx is an internal tool for tracking and sending follow-ups to proposal emails that your team has already sent. When an authorized Gmail account is connected, the app reads sent messages and their threads to identify proposals, classify them, check for replies or bounces, and decide whether a scheduled follow-up is due. It may read message content for classification and reply detection, and uses the sender account, recipient, subject, thread identifier, dates, and follow-up status to operate the tracker.",
+            "The app also handles connected Google account email addresses, Google authorization tokens, and the shared dashboard session. If Google Sheets tracking is configured, tracker data is read from and written to the configured sheet.",
+        ],
+    },
+    {
+        "heading": "How information is used",
+        "paragraphs": [
+            "Information is used only to operate the internal follow-up workflow: find proposal threads, apply the configured schedule and message templates, stop when a reply or bounce is detected, and show tracker activity to dashboard users. The app does not compose or send initial proposals.",
+            "Follow-up records may include the account, recipient, subject, dates, classification, stage, status, and operational notes. The dashboard uses a shared password; it does not provide public registration or individual public accounts.",
+        ],
+    },
+    {
+        "heading": "Storage and service providers",
+        "paragraphs": [
+            "Depending on deployment, tracker and dashboard data may be stored in local files or SQLite, a configured Google Sheet, or PostgreSQL. In hosted PostgreSQL mode, Google token data is encrypted by the app before it is stored. In local mode, Google tokens are stored in the local tokens folder; protect access to the computer and project files.",
+            "Google APIs are used for Gmail authorization and the permitted Gmail or, when configured, Google Sheets operations. The hosting and database providers configured by the internal operator may process data to provide the app. Followupx does not sell personal information or use it for advertising.",
+        ],
+    },
+    {
+        "heading": "Retention and your choices",
+        "paragraphs": [
+            "Tracker records and connected-account records remain in their configured storage until an authorized operator removes or manages them. Removing an account from the dashboard does not itself delete its Google token or tracker records. Ask the internal administrator about access or deletion of records.",
+            "You can revoke Google access through your Google Account security settings or ask the internal administrator to disconnect an account. Revoking access may stop the workflow but does not automatically erase existing tracker data.",
+        ],
+    },
+    {
+        "heading": "Access and questions",
+        "paragraphs": [
+            "Use is restricted to people authorized by the organization. Do not share the dashboard password, Google authorization links, or private cron URL. For questions about this notice, data access, or deletion, contact the internal Followupx administrator. This notice supplements, and does not replace, applicable organizational policies or legal notices.",
+        ],
+    },
+]
+
+TERMS_SECTIONS = [
+    {
+        "heading": "Internal access only",
+        "paragraphs": [
+            "Followupx is provided solely for authorized members of the organization’s internal team. It is not open to the public, does not offer public sign-up, and may not be used by anyone without permission from the internal administrator.",
+            "Keep shared credentials, Google authorization links, and the cron trigger URL confidential. The shared dashboard password grants access to the team workspace and its connected accounts and tracker data.",
+        ],
+    },
+    {
+        "heading": "Permitted use and Google access",
+        "paragraphs": [
+            "Use the app only for approved business follow-up work and in accordance with organizational policies. Connect only Google accounts you are authorized to use, and grant the requested Google permissions only when approved.",
+            "The app scans sent proposal threads, checks for replies or bounces, and can send up to two scheduled follow-up replies using the configured workflow. It does not send initial proposal emails. Before enabling or triggering processing, make sure the connected account, recipients, schedule, and message templates are appropriate.",
+        ],
+    },
+    {
+        "heading": "Your responsibilities",
+        "paragraphs": [
+            "You are responsible for using the tool lawfully, protecting account access, and ensuring that messages sent from an account are authorized and appropriate. Do not attempt to access another person’s account or data, bypass access controls, or use the app for unsolicited or unrelated messaging.",
+            "Automated classification and scheduling may not be perfect. Review the workflow and tracker, and report incorrect processing or suspected unauthorized access to the internal administrator.",
+        ],
+    },
+    {
+        "heading": "Availability and access changes",
+        "paragraphs": [
+            "The app is provided for internal operational convenience and is not guaranteed to be uninterrupted, error-free, or to deliver every message. Email delivery and Google account availability may depend on Google and other external services.",
+            "The organization may change, suspend, or remove access to the app. These terms do not replace employment, information-security, or acceptable-use policies; those policies continue to apply.",
+        ],
+    },
+    {
+        "heading": "Questions",
+        "paragraphs": [
+            "Contact the internal Followupx administrator with questions about these terms or to report a problem.",
+        ],
+    },
+]
+
 
 def _env_bool(name, default):
     value = os.environ.get(name)
@@ -865,7 +1209,31 @@ def create_app(config=None):
 
     @app.get("/")
     def index():
-        return redirect(url_for("dashboard" if authenticated() else "login"))
+        return render_template_string(HOME_PAGE, authenticated=authenticated())
+
+    @app.get("/privacy")
+    def privacy():
+        return render_template_string(
+            POLICY_PAGE,
+            title="Privacy",
+            intro=(
+                "This notice explains how Followupx handles information while "
+                "supporting the team’s Gmail proposal follow-up workflow."
+            ),
+            sections=PRIVACY_SECTIONS,
+        )
+
+    @app.get("/terms")
+    def terms():
+        return render_template_string(
+            POLICY_PAGE,
+            title="Terms of service",
+            intro=(
+                "These terms govern authorized use of Followupx as an internal "
+                "tool for managing proposal email follow-ups."
+            ),
+            sections=TERMS_SECTIONS,
+        )
 
     @app.route("/login", methods=["GET", "POST"])
     def login():
